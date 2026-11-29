@@ -246,7 +246,7 @@ def test_patch_metadata_rejects_blank_or_too_long_copy(
     summary_too_long = api_client.patch(
         f"/moderation/{news_id}/metadata",
         headers=bearer_ops_headers,
-        json={"one_sentence_summary": "б" * 2001},
+        json={"one_sentence_summary": "б" * 4001},
     )
     assert summary_too_long.status_code == 422
 

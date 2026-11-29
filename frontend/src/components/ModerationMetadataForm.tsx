@@ -11,7 +11,7 @@ import { NewsTopicCover } from "./NewsTopicCover";
 
 const TOPIC_OPTIONS: readonly NewsTopic[] = ["politics", "economy", "life"] as const;
 const TITLE_MAX_LENGTH: number = 300;
-const SUMMARY_MAX_LENGTH: number = 2000;
+const SUMMARY_MAX_LENGTH: number = 4000;
 
 interface CoverTagGroup {
   label: string;

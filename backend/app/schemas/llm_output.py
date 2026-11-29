@@ -265,7 +265,7 @@ def coerce_llm_news_dict_before_validate(
     out["title"] = title_v[:500]
 
     osum: str = _txt("one_sentence_summary")
-    out["one_sentence_summary"] = osum[:2000]
+    out["one_sentence_summary"] = osum[:4000]
 
     plain: str = _txt("plain_language")
     out["plain_language"] = plain[:8000]
@@ -292,7 +292,7 @@ class LLMNewsOutput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
 
     title: str = Field(..., min_length=1, max_length=500)
-    one_sentence_summary: str = Field(..., min_length=1, max_length=2000)
+    one_sentence_summary: str = Field(..., min_length=1, max_length=4000)
     plain_language: str = Field(..., min_length=1, max_length=8000)
     impact_presentation: ImpactPresentationLiteral = Field(
         default="multi",

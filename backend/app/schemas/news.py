@@ -172,7 +172,7 @@ class ModerationDailyStatsResponse(BaseModel):
 
 
 MODERATION_TITLE_MAX_LENGTH: int = 300
-MODERATION_SUMMARY_MAX_LENGTH: int = 2000
+MODERATION_SUMMARY_MAX_LENGTH: int = 4000
 
 
 class NewsMetadataPatchRequest(BaseModel):

@@ -128,7 +128,8 @@ def test_unlicensed_publisher_hides_original_article_link() -> None:
 def test_editorial_prompt_hides_source_and_asks_for_longer_body() -> None:
     text: str = publisher_editorial_instructions("die_zeit", sensitive=False)
 
-    assert "4–5 связных предложений" in text
+    assert "8–10 связных предложений" in text
+    assert "четырьмя абзацами" in text
     assert "одной короткой строкой" in text
     assert "Не вставляй ссылки" in text
     assert "ручной модерации" in text

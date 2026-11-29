@@ -5,8 +5,8 @@
    quality gates pass.
 2. Unlicensed publisher, whether or not the RSS item names a primary source.
    The card is an original factual draft, names nobody, contains no source link,
-   and always goes to moderation. The title stays short. The body is a little
-   longer than a licensed card.
+   and always goes to moderation. The title stays short. The body is twice
+   the previous unlicensed draft.
 """
 
 from enum import StrEnum

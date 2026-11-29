@@ -62,8 +62,8 @@ def publisher_editorial_instructions(
 
     The publisher has not sent written permission. The card names no source,
     contains no link, and stays a moderation draft. The title stays as short as
-    a licensed card. The body is a little longer: four or five connected
-    sentences instead of the two or three used for a licensed summary.
+    a licensed card. The body is twice the previous moderation draft: eight or
+    ten connected sentences, and four plain-language paragraphs.
     """
     source_name: str = publisher_source_name(source_key)
     sensitive_rules: str = ""
@@ -84,10 +84,11 @@ def publisher_editorial_instructions(
         "входных данных. Не называй СМИ, полицию, партию, ведомство или другой источник. "
         "Не пиши «по данным», «сообщает» и «источник». Не вставляй ссылки и адреса сайтов. "
         "Заголовок оставь одной короткой строкой, без второго предложения. "
-        "one_sentence_summary — 4–5 связных предложений: что произошло, кого это касается "
-        "и что из этого следует. Это чуть подробнее, чем краткая сводка лицензированного "
-        "источника из 2–3 предложений, но не статья. Порядок фактов должен быть логичным. "
-        "plain_language — те же факты простым языком, двумя короткими абзацами, не короче "
+        "one_sentence_summary — 8–10 связных предложений: что произошло, кого это касается "
+        "и что из этого следует. Это вдвое длиннее прежней сводки из 4–5 предложений. "
+        "Раскрой все проверяемые факты из анонса, не сжимай их в короткий пересказ. "
+        "Порядок фактов должен быть логичным. "
+        "plain_language — те же факты простым языком, четырьмя абзацами, не короче "
         "one_sentence_summary. "
         "Если данных недостаточно, снизь confidence_score и прямо напиши, что сведения неполные. "
         f"{sensitive_rules}"
