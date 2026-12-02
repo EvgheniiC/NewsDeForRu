@@ -1,10 +1,14 @@
+import { formatDiskLine, formatLoadAverage, formatMemoryLine, formatUptime } from "../lib/hostStatusUi";
 import { formatHealthTime } from "../lib/pipelineUi";
+import type { HostStatusResponse } from "../types/hostStatus";
 import type { HealthResponse, PipelineRunResponse } from "../types/pipeline";
 
 interface ServerPipelinePanelsProps {
   canRunPipeline: boolean;
   health: HealthResponse | null;
   healthError: string;
+  host: HostStatusResponse | null;
+  hostError: string;
   lastManualRun: PipelineRunResponse | null;
   pipelineHttpError: string;
   pipelineNetworkError: string;
@@ -17,6 +21,8 @@ export function ServerPipelinePanels({
   canRunPipeline,
   health,
   healthError,
+  host,
+  hostError,
   lastManualRun,
   pipelineHttpError,
   pipelineNetworkError,
@@ -57,6 +63,28 @@ export function ServerPipelinePanels({
           </ul>
         ) : null}
         {!health && !healthError ? <p className="muted">Загрузка…</p> : null}
+        {hostError ? <p className="error">{hostError}</p> : null}
+        {!host && !hostError ? <p className="muted">Загрузка ресурсов сервера…</p> : null}
+        {host ? (
+          <ul className="health-list">
+            <li>
+              <span className="health-label">Диск:</span>{" "}
+              <span className={host.disk?.low_space ? "health-warn" : undefined}>{formatDiskLine(host.disk)}</span>
+            </li>
+            <li>
+              <span className="health-label">Память:</span>{" "}
+              <span className={host.memory?.low_memory ? "health-warn" : undefined}>
+                {formatMemoryLine(host.memory)}
+              </span>
+            </li>
+            <li>
+              <span className="health-label">Нагрузка (1 / 5 / 15 мин):</span> {formatLoadAverage(host.load)}
+            </li>
+            <li>
+              <span className="health-label">Время работы:</span> {formatUptime(host.uptime_seconds)}
+            </li>
+          </ul>
+        ) : null}
       </div>
 
       {canRunPipeline ? (

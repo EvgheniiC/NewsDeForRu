@@ -15,6 +15,7 @@ import type {
 import type { UserListeningPutResponse, UserListeningState } from "../types/userListening";
 import type { CoverTag, FeedPeriodKey, NewsFeedItem, NewsTopic, ProcessedNews } from "../types/news";
 import type { HealthResponse, PipelineRunResponse } from "../types/pipeline";
+import type { HostStatusResponse } from "../types/hostStatus";
 
 export const API_BASE_URL: string = (
   import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000"
@@ -317,6 +318,10 @@ export async function authResetPassword(token: string, newPassword: string): Pro
 
 export async function getModerationQueue(accessToken: string): Promise<ProcessedNews[]> {
   return fetchJsonAuthorized<ProcessedNews[]>("/moderation/queue", accessToken, { method: "GET" });
+}
+
+export async function getHostStatus(accessToken: string): Promise<HostStatusResponse> {
+  return fetchJsonAuthorized<HostStatusResponse>("/moderation/host", accessToken, { method: "GET" });
 }
 
 export interface ModerationDailyStats {

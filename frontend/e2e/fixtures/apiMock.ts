@@ -270,6 +270,30 @@ export async function installApiMock(
       return;
     }
 
+    if (path === "/moderation/host" && method === "GET") {
+      if (!bearerPresent(route)) {
+        await fulfillJson(route, { detail: "Not authenticated" }, 401);
+        return;
+      }
+      await fulfillJson(route, {
+        disk: {
+          path: "/",
+          total_bytes: 40_000_000_000,
+          used_bytes: 10_000_000_000,
+          free_bytes: 30_000_000_000,
+          low_space: false,
+        },
+        memory: {
+          total_bytes: 8_000_000_000,
+          available_bytes: 2_000_000_000,
+          low_memory: false,
+        },
+        load: { load_1m: 0.2, load_5m: 0.3, load_15m: 0.4 },
+        uptime_seconds: 3600,
+      });
+      return;
+    }
+
     if (path === "/moderation/1/action" && method === "POST") {
       if (!bearerPresent(route)) {
         await fulfillJson(route, { detail: "Not authenticated" }, 401);

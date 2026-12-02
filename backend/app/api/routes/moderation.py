@@ -4,18 +4,21 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps.auth import require_moderator
+from app.core.config import settings
 from app.core.database import get_db_session
 from app.models.app_user import AppUser
 from app.models.news import PipelineStatus, ProcessedNews
 from app.models.engagement import VisitSurface
 from app.repositories.engagement_repository import count_app_installs, count_app_visits_on
 from app.repositories.news_repository import NewsRepository
+from app.schemas.host_metrics import HostStatusResponse
 from app.schemas.news import (
     ModerationActionRequest,
     ModerationDailyStatsResponse,
     NewsMetadataPatchRequest,
     ProcessedNewsResponse,
 )
+from app.services.host_metrics import collect_host_status
 from app.services.news_attribution import attribution_from_processed, build_processed_news_response
 from app.services.telegram_notifier import send_moderation_approved_notice
 from app.services.push_notifier import send_urgent_push_notice
@@ -75,6 +78,11 @@ def daily_stats(
         app_visit_count=app_visit_count,
         download_count=download_count,
     )
+
+
+@router.get("/host", response_model=HostStatusResponse)
+def host_status(_user: AppUser = Depends(require_moderator)) -> HostStatusResponse:
+    return collect_host_status(disk_path=settings.host_metrics_disk_path)
 
 
 @router.patch("/{news_id}/metadata", response_model=ProcessedNewsResponse)

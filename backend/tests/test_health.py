@@ -18,6 +18,8 @@ def test_healthcheck() -> None:
     assert "last_pipeline_ok" in data
     assert "pipeline_scheduler" in data
     assert "last_pipeline_run_id" in data
+    assert "disk" not in data
+    assert "memory" not in data
 
 
 def test_metrics_not_exposed_when_disabled() -> None:

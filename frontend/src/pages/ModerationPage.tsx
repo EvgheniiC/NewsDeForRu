@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   ApiError,
   getHealth,
+  getHostStatus,
   getModerationQueue,
   moderate,
   NetworkError,
@@ -18,6 +19,7 @@ import { ServerPipelinePanels } from "../components/ServerPipelinePanels";
 import { useAuth } from "../context/AuthContext";
 import { formatDateTimeRuBerlin } from "../lib/dateTimeBerlin";
 import { describePipelinePartialFailure } from "../lib/pipelineUi";
+import type { HostStatusResponse } from "../types/hostStatus";
 import type { HealthResponse, PipelineRunResponse } from "../types/pipeline";
 import {
   countModerationQueueByPeriod,
@@ -80,6 +82,8 @@ export function ModerationPage(): JSX.Element {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string>("");
+  const [host, setHost] = useState<HostStatusResponse | null>(null);
+  const [hostError, setHostError] = useState<string>("");
   const [pipelineRunning, setPipelineRunning] = useState<boolean>(false);
   const [lastManualRun, setLastManualRun] = useState<PipelineRunResponse | null>(null);
   const [pipelineNetworkError, setPipelineNetworkError] = useState<string>("");
@@ -142,13 +146,33 @@ export function ModerationPage(): JSX.Element {
     }
   }, []);
 
+  const loadHostStatus = useCallback(async (): Promise<void> => {
+    try {
+      const status: HostStatusResponse = await withModerationAccess(async (token: string) =>
+        getHostStatus(token),
+      );
+      setHost(status);
+      setHostError("");
+    } catch (fetchError: unknown) {
+      if (fetchError instanceof ApiError && fetchError.status === 401) {
+        await logout();
+        navigate("/login", { replace: true, state: { from: "/moderation" } });
+        return;
+      }
+      const msg: string =
+        fetchError instanceof Error ? fetchError.message : "Не удалось загрузить ресурсы сервера.";
+      setHostError(msg);
+    }
+  }, [logout, navigate, withModerationAccess]);
+
   useEffect(() => {
     if (!user?.can_moderate) {
       return;
     }
     void loadQueue();
     void loadHealth();
-  }, [loadHealth, loadQueue, user?.can_moderate]);
+    void loadHostStatus();
+  }, [loadHealth, loadHostStatus, loadQueue, user?.can_moderate]);
 
   const handlePipelineRefresh = async (): Promise<void> => {
     setPipelineNetworkError("");
@@ -159,6 +183,7 @@ export function ModerationPage(): JSX.Element {
       setLastManualRun(result);
       await loadQueue({ silent: true });
       await loadHealth();
+      await loadHostStatus();
     } catch (e: unknown) {
       if (e instanceof NetworkError) {
         setPipelineNetworkError(e.message);
@@ -246,6 +271,8 @@ export function ModerationPage(): JSX.Element {
         canRunPipeline={canRunPipeline}
         health={health}
         healthError={healthError}
+        host={host}
+        hostError={hostError}
         lastManualRun={lastManualRun}
         pipelineHttpError={pipelineHttpError}
         pipelineNetworkError={pipelineNetworkError}

@@ -132,6 +132,8 @@ class Settings(BaseSettings):
 
     # Expose Prometheus text metrics at GET /metrics (single-process; disable behind auth in prod).
     prometheus_metrics_enabled: bool = False
+    # Filesystem shown on the staff moderation page. "/" is the VPS root on Linux.
+    host_metrics_disk_path: str = "/"
 
     # Read-only provenance routes (GET /internal/provenance/*). Empty = routes return 404.
     provenance_api_key: str = ""
