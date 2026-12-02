@@ -23,11 +23,11 @@ def test_allowed_rss_source_keys_fail_closed() -> None:
     assert allowed_rss_source_keys("destatis") == frozenset({"destatis"})
 
 
-def test_allowed_rss_source_keys_google_test_keeps_unlicensed_publishers_private() -> None:
+def test_allowed_rss_source_keys_include_enabled_unlicensed_publishers() -> None:
     assert allowed_rss_source_keys(
         "welt,die_zeit,zdf,bild",
         allow_unverified=True,
-    ) == frozenset()
+    ) == frozenset({"welt", "die_zeit", "zdf", "bild"})
 
 
 def test_catalog_rss_requires_allowlist_and_rights() -> None:
@@ -48,9 +48,9 @@ def test_catalog_rss_requires_allowlist_and_rights() -> None:
     )
 
 
-def test_unlicensed_publishers_are_drafted_but_not_public() -> None:
+def test_enabled_unlicensed_publishers_may_appear_when_published() -> None:
     for source_key in ("die_zeit", "welt", "zdf", "bild"):
-        assert not is_source_allowed_for_publication(
+        assert is_source_allowed_for_publication(
             source_key,
             rights_verified=False,
             enabled_source_keys=f"{source_key},bild",
@@ -64,14 +64,14 @@ def test_unlicensed_publishers_are_drafted_but_not_public() -> None:
         )
 
 
-def test_google_test_does_not_publish_unverified_catalog() -> None:
-    assert not is_source_allowed_for_publication(
+def test_unlicensed_publisher_outside_allowlist_stays_private() -> None:
+    assert is_source_allowed_for_publication(
         "die_zeit",
         rights_verified=False,
         enabled_source_keys="die_zeit,bild",
         allow_unverified=True,
     )
-    assert not is_source_allowed_for_publication(
+    assert is_source_allowed_for_publication(
         "bild",
         rights_verified=False,
         enabled_source_keys="die_zeit,bild",
@@ -79,6 +79,12 @@ def test_google_test_does_not_publish_unverified_catalog() -> None:
     )
     assert is_source_eligible_for_processing(
         "bild",
+        rights_verified=False,
+        enabled_source_keys="die_zeit,bild",
+        allow_unverified=True,
+    )
+    assert not is_source_allowed_for_publication(
+        "welt",
         rights_verified=False,
         enabled_source_keys="die_zeit,bild",
         allow_unverified=True,

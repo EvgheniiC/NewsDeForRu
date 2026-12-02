@@ -24,6 +24,7 @@ def _make_published(
     guid: str,
     title: str,
     rights_verified: bool,
+    publication_status: PipelineStatus = PipelineStatus.PUBLISHED,
 ) -> ProcessedNews:
     src = repo.upsert_source(source_key, name, f"http://example.com/{source_key}/rss")
     raw = repo.create_raw_item(
@@ -47,7 +48,7 @@ def _make_published(
         action_items="",
         spoiler="",
         source_url=f"http://example.com/{guid}",
-        publication_status=PipelineStatus.PUBLISHED,
+        publication_status=publication_status,
         topic=NewsTopic.LIFE,
         importance_ai_score=8,
         is_urgent=False,
@@ -140,7 +141,7 @@ def test_moderator_approval_shows_unlicensed_publisher(monkeypatch: pytest.Monke
         assert repo.is_processed_visible_in_feed(loaded) is True
 
 
-def test_approved_unlicensed_publishers_show_without_auto_publish(
+def test_published_unlicensed_publishers_show_when_enabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(settings, "rss_enabled_source_keys", "die_zeit,welt,zdf,bild")
@@ -152,15 +153,14 @@ def test_approved_unlicensed_publishers_show_without_auto_publish(
             ("welt", "WELT", "Welt story"),
             ("zdf", "ZDF", "ZDF story"),
         ):
-            published: ProcessedNews = _make_published(
+            _make_published(
                 repo,
                 source_key=source_key,
                 name=name,
-                guid=f"{source_key}-pending",
+                guid=f"{source_key}-published",
                 title=title,
                 rights_verified=False,
             )
-            db.add(ModerationEvent(processed_news_id=published.id, action="approve"))
         _make_published(
             repo,
             source_key="bild",
@@ -169,10 +169,49 @@ def test_approved_unlicensed_publishers_show_without_auto_publish(
             title="Bild story",
             rights_verified=False,
         )
-        db.commit()
+        _make_published(
+            repo,
+            source_key="bild",
+            name="BILD",
+            guid="bild-queue",
+            title="Bild draft",
+            rights_verified=False,
+            publication_status=PipelineStatus.NEEDS_REVIEW,
+        )
 
         rows, _has_more = repo.list_published(limit=20)
-        assert {row.title for row in rows} == {"Zeit story", "Welt story", "ZDF story"}
+        assert {row.title for row in rows} == {
+            "Zeit story",
+            "Welt story",
+            "ZDF story",
+            "Bild story",
+        }
+
+
+def test_publish_without_moderation_promotes_review_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "rss_enabled_source_keys", "welt")
+    monkeypatch.setattr(settings, "rss_allow_unverified_catalog_sources", True)
+    with SessionLocal() as db:
+        repo: NewsRepository = NewsRepository(db)
+        draft: ProcessedNews = _make_published(
+            repo,
+            source_key="welt",
+            name="WELT",
+            guid="welt-draft",
+            title="Welt draft",
+            rights_verified=False,
+            publication_status=PipelineStatus.NEEDS_REVIEW,
+        )
+        hidden, _hidden_more = repo.list_published(limit=20)
+        assert "Welt draft" not in {row.title for row in hidden}
+
+        promoted: int = repo.publish_without_moderation([draft.id])
+
+        assert promoted == 1
+        shown, _shown_more = repo.list_published(limit=20)
+        assert "Welt draft" in {row.title for row in shown}
 
 
 def test_pending_permission_stays_hidden_after_approval(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -12,6 +12,14 @@ def _reset_db() -> None:
     init_database()
 
 
+def test_advance_counter_keeps_a_decimal_sequence() -> None:
+    with SessionLocal() as db:
+        repo: JobLockRepository = JobLockRepository(db)
+        assert repo.advance_counter("unverified_publish_quota") == 1
+        assert repo.advance_counter("unverified_publish_quota") == 2
+        assert repo.advance_counter("unverified_publish_quota") == 3
+
+
 def test_job_lock_acquire_release_cycle() -> None:
     with SessionLocal() as db:
         repo: JobLockRepository = JobLockRepository(db)

@@ -41,6 +41,26 @@ class JobLockRepository:
         self.db_session.execute(stmt)
         self.db_session.commit()
 
+    def advance_counter(self, counter_key: str) -> int:
+        """Increase a named counter stored on a lock row and return the new value.
+
+        The row is not a mutex. ``holder`` keeps the decimal count so the quota
+        cadence survives a process restart without a separate table.
+        """
+        self._ensure_row(counter_key)
+        row: AppJobLock | None = self.db_session.get(AppJobLock, counter_key)
+        if row is None:
+            return 1
+        try:
+            current: int = int(row.holder)
+        except ValueError:
+            current = 0
+        nxt: int = current + 1
+        row.holder = str(nxt)
+        self.db_session.add(row)
+        self.db_session.commit()
+        return nxt
+
     def _ensure_row(self, job_key: str) -> None:
         row: AppJobLock | None = self.db_session.get(AppJobLock, job_key)
         if row is not None:

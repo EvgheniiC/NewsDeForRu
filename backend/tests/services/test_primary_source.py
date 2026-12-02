@@ -132,7 +132,7 @@ def test_editorial_prompt_hides_source_and_asks_for_longer_body() -> None:
     assert "четырьмя абзацами" in text
     assert "одной короткой строкой" in text
     assert "Не вставляй ссылки" in text
-    assert "ручной модерации" in text
+    assert "Не добавляй пометку, что карточка является черновиком." in text
     assert "https://" not in text
 
 

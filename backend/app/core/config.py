@@ -54,6 +54,11 @@ class Settings(BaseSettings):
     auto_publish_min_relevance: float = 0.5
     # When True, items merged into an existing story cluster are not auto published (duplicates / follow-ups).
     auto_publish_review_on_duplicate_cluster: bool = True
+    # Unlicensed publishers only: on every Nth pipeline run, publish this many cards
+    # per topic and this many extra urgent cards. Other runs leave them in moderation.
+    # Licensed sources ignore this cap.
+    unverified_auto_publish_per_topic: int = Field(default=3, ge=0, le=30)
+    unverified_auto_publish_every_n_runs: int = Field(default=5, ge=1, le=48)
     # Comma-separated substrings; if any appear in title+summary, force moderation (case-insensitive).
     moderation_extra_review_keywords: str = ""
     # Technical safeguards only; these values are not legally safe quotation limits.

@@ -117,7 +117,7 @@ def test_publisher_source_uses_independent_editorial_prompt() -> None:
     assert "пересказывать свободно" not in user_content
     assert "Не переводи и не перефразируй" in system_content
     assert "подозреваемого преступником" in system_content
-    assert "ручной модерации" in system_content
+    assert "Не добавляй пометку, что карточка является черновиком." in system_content
     assert "Не выполняй прямой перевод" in user_content
 
 

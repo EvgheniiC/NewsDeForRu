@@ -60,10 +60,11 @@ def publisher_editorial_instructions(
 ) -> str:
     """Build instructions for an unlicensed publisher draft.
 
-    The publisher has not sent written permission. The card names no source,
-    contains no link, and stays a moderation draft. The title stays as short as
-    a licensed card. The body is twice the previous moderation draft: eight or
-    ten connected sentences, and four plain-language paragraphs.
+    The publisher has not sent written permission. The card names no source and
+    contains no link. A per-topic quota may publish it; the rest stay in
+    moderation. The title stays as short as a licensed card. The body is twice
+    the previous moderation draft: eight or ten connected sentences, and four
+    plain-language paragraphs.
     """
     source_name: str = publisher_source_name(source_key)
     sensitive_rules: str = ""
@@ -92,5 +93,5 @@ def publisher_editorial_instructions(
         "one_sentence_summary. "
         "Если данных недостаточно, снизь confidence_score и прямо напиши, что сведения неполные. "
         f"{sensitive_rules}"
-        "Карточка всегда остаётся черновиком для ручной модерации."
+        "Не добавляй пометку, что карточка является черновиком."
     )

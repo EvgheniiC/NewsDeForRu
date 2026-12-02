@@ -7,6 +7,7 @@ from datetime import timedelta
 from app.core.config import settings as app_settings
 from app.core.database import SessionLocal
 from app.models.news import CoverTag, ImpactPresentation, NewsTopic, PipelineStatus, ProcessedNews, RawNewsItem
+from app.repositories.job_lock_repository import JobLockRepository
 from app.repositories.news_repository import NewsRepository
 from app.schemas.llm_output import (
     fallback_after_validation_failure,
@@ -25,8 +26,18 @@ from app.services.official_data_ingestion import (
     IngestionProvider,
 )
 from app.services.news_attribution import public_source_fields
-from app.services.publication_service import PublicationDecisionInput, PublicationService
+from app.services.publication_service import (
+    PublicationDecisionInput,
+    PublicationReviewReason,
+    PublicationService,
+)
 from app.services.publisher_editorial import is_publisher_editorial_source
+from app.services.unverified_publish_quota import (
+    UNVERIFIED_QUOTA_COUNTER_KEY,
+    UnverifiedQuotaCandidate,
+    select_unverified_auto_publish_ids,
+    unverified_quota_is_due,
+)
 from app.services.publisher_text_guard import guard_llm_output
 from app.services.telegram_notifier import send_auto_published_notice
 from app.services.push_notifier import send_urgent_push_notice
@@ -61,6 +72,23 @@ def has_concrete_statistic(*texts: str) -> bool:
 
 
 @dataclass(frozen=True)
+class _QuotaDraft:
+    """Unlicensed card held for the end-of-run per-topic quota."""
+
+    processed_id: int
+    topic: str
+    importance_score: float
+    confidence_score: float
+    is_urgent: bool
+    title: str
+    cover_tag: CoverTag | None
+    summary: str
+    source_url: str
+    source_name: str
+    changes_notice: str
+
+
+@dataclass(frozen=True)
 class PipelineContext:
     ingestion_providers: tuple[IngestionProvider, ...]
     relevance_filter: RelevanceFilterService
@@ -86,6 +114,115 @@ class PipelineService:
             llm_provider=create_llm_provider(),
             publication=PublicationService(),
         )
+
+    def _dispatch_urgent_notice(
+        self,
+        *,
+        processed_id: int,
+        title: str,
+        topic: NewsTopic,
+        cover_tag: CoverTag | None,
+        summary: str,
+        source_url: str,
+        source_name: str,
+        changes_notice: str,
+    ) -> None:
+        """Send breaking-news Telegram and push for one card that just became public."""
+        if app_settings.telegram_urgent_background_enabled:
+            urgent_id: int = processed_id
+            urgent_title: str = title
+            urgent_topic: NewsTopic = topic
+            urgent_cover_tag: CoverTag | None = cover_tag
+            urgent_summary: str = summary
+            urgent_source_url: str = source_url
+            urgent_source_name: str = source_name
+            urgent_changes_notice: str = changes_notice
+
+            def _urgent_telegram_worker() -> None:
+                try:
+                    sent_bg: bool = send_auto_published_notice(
+                        title_ru=urgent_title,
+                        topic=urgent_topic,
+                        cover_tag=urgent_cover_tag,
+                        one_sentence_summary=urgent_summary,
+                        source_url=urgent_source_url,
+                        source_name=urgent_source_name,
+                        changes_notice=urgent_changes_notice,
+                        processed_id=urgent_id,
+                        use_urgent_retries=True,
+                    )
+                    if not sent_bg:
+                        return
+                    with SessionLocal() as bg_session:
+                        NewsRepository(bg_session).mark_telegram_notified(urgent_id)
+                except Exception:
+                    logger.exception(
+                        "Background urgent Telegram failed processed_news_id=%s",
+                        urgent_id,
+                    )
+
+            threading.Thread(
+                target=_urgent_telegram_worker,
+                daemon=True,
+                name=f"telegram-urgent-{urgent_id}",
+            ).start()
+        else:
+            sent_breaking: bool = send_auto_published_notice(
+                title_ru=title,
+                topic=topic,
+                cover_tag=cover_tag,
+                one_sentence_summary=summary,
+                source_url=source_url,
+                source_name=source_name,
+                changes_notice=changes_notice,
+                processed_id=processed_id,
+                use_urgent_retries=True,
+            )
+            if sent_breaking:
+                self.repository.mark_telegram_notified(processed_id)
+        if app_settings.push_urgent_background_enabled:
+            push_id: int = processed_id
+            push_title: str = title
+            push_summary: str = summary
+            push_source_name: str = source_name
+            push_source_url: str = source_url
+
+            def _urgent_push_worker() -> None:
+                try:
+                    sent_push_bg: bool = send_urgent_push_notice(
+                        title_ru=push_title,
+                        one_sentence_summary=push_summary,
+                        processed_id=push_id,
+                        source_name=push_source_name,
+                        source_url=push_source_url,
+                        use_urgent_retries=True,
+                    )
+                    if not sent_push_bg:
+                        return
+                    with SessionLocal() as bg_session:
+                        NewsRepository(bg_session).mark_push_notified(push_id)
+                except Exception:
+                    logger.exception(
+                        "Background urgent push failed processed_news_id=%s",
+                        push_id,
+                    )
+
+            threading.Thread(
+                target=_urgent_push_worker,
+                daemon=True,
+                name=f"push-urgent-{push_id}",
+            ).start()
+        else:
+            sent_push: bool = send_urgent_push_notice(
+                title_ru=title,
+                one_sentence_summary=summary,
+                processed_id=processed_id,
+                source_name=source_name,
+                source_url=source_url,
+                use_urgent_retries=True,
+            )
+            if sent_push:
+                self.repository.mark_push_notified(processed_id)
 
     def run(self, run_id: str) -> PipelineRunResponse:
         provider_stats: tuple[IngestionStats, ...] = tuple(
@@ -127,6 +264,7 @@ class PipelineService:
         processed_count: int = 0
         published: int = 0
         needs_review: int = 0
+        quota_drafts: list[_QuotaDraft] = []
         item_errors: int = 0
         item_error_details: list[PipelineItemErrorDetail] = []
         details_truncated_logged: bool = False
@@ -333,7 +471,7 @@ class PipelineService:
                 source_key=source_key,
                 has_primary_source=has_primary_source,
             )
-            publication_status, _ = self.context.publication.decide_status(decision_inp)
+            publication_status, review_reason = self.context.publication.decide_status(decision_inp)
             if (
                 source_key == "eurostat"
                 and publication_status == PipelineStatus.PUBLISHED
@@ -401,103 +539,40 @@ class PipelineService:
                 is_positive=llm_output.is_positive,
             )
             saved: ProcessedNews = self.repository.create_processed_news(processed_item)
-            if publication_status == PipelineStatus.PUBLISHED:
-                if is_urgent:
-                    if app_settings.telegram_urgent_background_enabled:
-                        urgent_id: int = saved.id
-                        urgent_title: str = saved.title
-                        urgent_topic: NewsTopic = saved.topic
-                        urgent_cover_tag: CoverTag | None = saved.cover_tag
-                        urgent_summary: str = saved.one_sentence_summary
-                        urgent_source_url: str = public_url if publisher_item else saved.source_url
-                        urgent_source_name: str = public_name if publisher_item else publisher_name
-                        urgent_changes_notice: str = saved.changes_notice or ""
-
-                        def _urgent_telegram_worker() -> None:
-                            try:
-                                sent_bg: bool = send_auto_published_notice(
-                                    title_ru=urgent_title,
-                                    topic=urgent_topic,
-                                    cover_tag=urgent_cover_tag,
-                                    one_sentence_summary=urgent_summary,
-                                    source_url=urgent_source_url,
-                                    source_name=urgent_source_name,
-                                    changes_notice=urgent_changes_notice,
-                                    processed_id=urgent_id,
-                                    use_urgent_retries=True,
-                                )
-                                if not sent_bg:
-                                    return
-                                with SessionLocal() as bg_session:
-                                    NewsRepository(bg_session).mark_telegram_notified(urgent_id)
-                            except Exception:
-                                logger.exception(
-                                    "Background urgent Telegram failed processed_news_id=%s",
-                                    urgent_id,
-                                )
-
-                        threading.Thread(
-                            target=_urgent_telegram_worker,
-                            daemon=True,
-                            name=f"telegram-urgent-{urgent_id}",
-                        ).start()
-                    else:
-                        sent_breaking: bool = send_auto_published_notice(
-                            title_ru=saved.title,
-                            topic=saved.topic,
-                            cover_tag=saved.cover_tag,
-                            one_sentence_summary=saved.one_sentence_summary,
-                            source_url=public_url if publisher_item else saved.source_url,
-                            source_name=public_name if publisher_item else publisher_name,
-                            changes_notice=saved.changes_notice or "",
-                            processed_id=saved.id,
-                            use_urgent_retries=True,
-                        )
-                        if sent_breaking:
-                            self.repository.mark_telegram_notified(saved.id)
-                    if app_settings.push_urgent_background_enabled:
-                        push_id: int = saved.id
-                        push_title: str = saved.title
-                        push_summary: str = saved.one_sentence_summary
-                        push_source_name: str = public_name if publisher_item else publisher_name
-                        push_source_url: str = public_url if publisher_item else saved.source_url
-
-                        def _urgent_push_worker() -> None:
-                            try:
-                                sent_push_bg: bool = send_urgent_push_notice(
-                                    title_ru=push_title,
-                                    one_sentence_summary=push_summary,
-                                    processed_id=push_id,
-                                    source_name=push_source_name,
-                                    source_url=push_source_url,
-                                    use_urgent_retries=True,
-                                )
-                                if not sent_push_bg:
-                                    return
-                                with SessionLocal() as bg_session:
-                                    NewsRepository(bg_session).mark_push_notified(push_id)
-                            except Exception:
-                                logger.exception(
-                                    "Background urgent push failed processed_news_id=%s",
-                                    push_id,
-                                )
-
-                        threading.Thread(
-                            target=_urgent_push_worker,
-                            daemon=True,
-                            name=f"push-urgent-{push_id}",
-                        ).start()
-                    else:
-                        sent_push: bool = send_urgent_push_notice(
-                            title_ru=saved.title,
-                            one_sentence_summary=saved.one_sentence_summary,
-                            processed_id=saved.id,
-                            source_name=public_name if publisher_item else publisher_name,
-                            source_url=public_url if publisher_item else saved.source_url,
-                            use_urgent_retries=True,
-                        )
-                        if sent_push:
-                            self.repository.mark_push_notified(saved.id)
+            if publication_status == PipelineStatus.PUBLISHED and is_urgent:
+                notice_url: str = public_url if publisher_item else saved.source_url
+                notice_name: str = public_name if publisher_item else publisher_name
+                self._dispatch_urgent_notice(
+                    processed_id=saved.id,
+                    title=saved.title,
+                    topic=saved.topic,
+                    cover_tag=saved.cover_tag,
+                    summary=saved.one_sentence_summary,
+                    source_url=notice_url,
+                    source_name=notice_name,
+                    changes_notice=saved.changes_notice or "",
+                )
+            if (
+                review_reason == PublicationReviewReason.LICENCE
+                and publisher_item
+                and publication_status == PipelineStatus.NEEDS_REVIEW
+                and not self.context.publication.blocks_unverified_quota(decision_inp)
+            ):
+                quota_drafts.append(
+                    _QuotaDraft(
+                        processed_id=saved.id,
+                        topic=topic.value,
+                        importance_score=float(llm_output.importance_score),
+                        confidence_score=llm_output.confidence_score,
+                        is_urgent=is_urgent,
+                        title=saved.title,
+                        cover_tag=saved.cover_tag,
+                        summary=saved.one_sentence_summary,
+                        source_url=public_url if publisher_item else saved.source_url,
+                        source_name=public_name if publisher_item else publisher_name,
+                        changes_notice=saved.changes_notice or "",
+                    )
+                )
             self.repository.update_raw_status(
                 raw_item=raw_item,
                 status=PipelineStatus.PROCESSED,
@@ -506,6 +581,60 @@ class PipelineService:
                 cluster_key=dedup_result.cluster_key,
             )
             processed_count += 1
+
+        quota_run_index: int = JobLockRepository(self.repository.db_session).advance_counter(
+            UNVERIFIED_QUOTA_COUNTER_KEY
+        )
+        quota_due: bool = unverified_quota_is_due(
+            quota_run_index,
+            every_n_runs=app_settings.unverified_auto_publish_every_n_runs,
+        )
+        quota_per_topic: int = app_settings.unverified_auto_publish_per_topic if quota_due else 0
+        if not quota_due:
+            logger.info(
+                "Unverified publisher quota skipped run_index=%s every_n_runs=%s run_id=%s",
+                quota_run_index,
+                app_settings.unverified_auto_publish_every_n_runs,
+                run_id,
+            )
+        selected_ids: list[int] = select_unverified_auto_publish_ids(
+            [
+                UnverifiedQuotaCandidate(
+                    processed_id=draft.processed_id,
+                    topic=draft.topic,
+                    importance_score=draft.importance_score,
+                    confidence_score=draft.confidence_score,
+                    is_urgent=draft.is_urgent,
+                )
+                for draft in quota_drafts
+            ],
+            per_topic=quota_per_topic,
+            per_urgent=quota_per_topic,
+        )
+        promoted: int = self.repository.publish_without_moderation(selected_ids)
+        if promoted:
+            published += promoted
+            needs_review -= promoted
+            logger.info(
+                "Unverified publisher quota published=%s per_topic=%s run_id=%s",
+                promoted,
+                app_settings.unverified_auto_publish_per_topic,
+                run_id,
+            )
+        selected_set: set[int] = set(selected_ids)
+        for draft in quota_drafts:
+            if draft.processed_id not in selected_set or not draft.is_urgent:
+                continue
+            self._dispatch_urgent_notice(
+                processed_id=draft.processed_id,
+                title=draft.title,
+                topic=NewsTopic(draft.topic),
+                cover_tag=draft.cover_tag,
+                summary=draft.summary,
+                source_url=draft.source_url,
+                source_name=draft.source_name,
+                changes_notice=draft.changes_notice,
+            )
 
         out: PipelineRunResponse = PipelineRunResponse(
             fetched=ingestion_stats.fetched,

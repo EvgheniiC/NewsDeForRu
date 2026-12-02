@@ -132,10 +132,11 @@ def allowed_rss_source_keys(
     *,
     allow_unverified: bool = False,
 ) -> frozenset[str]:
-    """Keys that may appear in the public feed without a moderator.
+    """Keys that may appear in the public feed once their card is published.
 
-    Unlicensed publishers can still be ingested when ``allow_unverified`` is on.
-    Their cards stay out of this set and wait in moderation.
+    Unlicensed publishers are included only when unverified ingestion is on and
+    the key is listed. Cards still in moderation stay hidden by status, not by
+    this set. ``pending_permission`` never enters the set.
     """
     return frozenset(
         source.key
@@ -143,7 +144,6 @@ def allowed_rss_source_keys(
             enabled_source_keys,
             allow_unverified=allow_unverified,
         )
-        if source.rights_verified
     )
 
 
@@ -193,8 +193,8 @@ def is_source_allowed_for_publication(
     - Official statistics sources are always allowed when verified.
     - Known RSS catalog keys require membership in ``RSS_ENABLED_SOURCE_KEYS``.
     - Sources with ``pending_permission`` stay blocked even when listed and unverified ingestion is on.
-    - Unlicensed catalog publishers are drafted separately and stay out of the public feed until a moderator approves them.
-    - Catalog sources in this public check also need ``rights_verified``.
+    - Enabled unlicensed publishers may appear after the per-topic quota publishes them, or after a moderator approves them.
+    - Disabled catalog keys stay hidden even when ``rights_verified`` is set on the row.
     - Non-catalog keys (tests / other providers) only need ``rights_verified``.
     """
     if source_key is None:

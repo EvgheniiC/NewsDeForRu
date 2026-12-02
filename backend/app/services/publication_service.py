@@ -4,6 +4,7 @@ from enum import StrEnum
 from app.core.config import Settings, settings
 from app.models.news import PipelineStatus
 from app.services.news_origin_policy import NewsOriginMode, resolve_news_origin_mode
+from app.services.publisher_editorial import is_sensitive_incident
 
 
 @dataclass(frozen=True)
@@ -79,3 +80,21 @@ class PublicationService:
             return PipelineStatus.PUBLISHED, None
 
         return PipelineStatus.NEEDS_REVIEW, PublicationReviewReason.LOW_CONFIDENCE
+
+    def blocks_unverified_quota(self, inp: PublicationDecisionInput) -> bool:
+        """Quality gates for the unlicensed per-topic quota. A missing licence is not a block.
+
+        Sensitive incidents, review keywords, weak life-impact, and follow-ups of
+        an existing story stay in moderation and do not take a quota slot.
+        """
+        text_lower: str = f"{inp.title}\n{inp.summary}".lower()
+        for keyword in _parse_review_keywords(self._s.moderation_extra_review_keywords):
+            if keyword.lower() in text_lower:
+                return True
+        if inp.relevance_score < self._s.auto_publish_min_relevance:
+            return True
+        if self._s.auto_publish_review_on_duplicate_cluster and not inp.is_new_cluster:
+            return True
+        if is_sensitive_incident(inp.title, inp.summary):
+            return True
+        return False

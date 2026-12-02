@@ -276,3 +276,93 @@ def test_sensitive_publisher_with_primary_source_stays_in_moderation() -> None:
 
     assert status == PipelineStatus.NEEDS_REVIEW
     assert reason == PublicationReviewReason.LICENCE
+
+
+def test_unverified_quota_allows_a_clear_new_story() -> None:
+    service: PublicationService = PublicationService(
+        app_settings=Settings(
+            auto_publish_min_relevance=0.5,
+            auto_publish_review_on_duplicate_cluster=True,
+        )
+    )
+    blocked: bool = service.blocks_unverified_quota(
+        PublicationDecisionInput(
+            confidence_score=0.4,
+            relevance_score=0.8,
+            is_new_cluster=True,
+            title="Mindestlohn steigt",
+            summary="Die Grenze für Minijobs wird angepasst.",
+            licence=None,
+            licence_url=None,
+            rights_verified=False,
+            source_key="welt",
+            has_primary_source=False,
+        )
+    )
+    assert blocked is False
+
+
+def test_unverified_quota_keeps_sensitive_followups_and_weak_items() -> None:
+    service: PublicationService = PublicationService(
+        app_settings=Settings(
+            auto_publish_min_relevance=0.5,
+            auto_publish_review_on_duplicate_cluster=True,
+            moderation_extra_review_keywords="achtung",
+        )
+    )
+    sensitive: bool = service.blocks_unverified_quota(
+        PublicationDecisionInput(
+            confidence_score=0.99,
+            relevance_score=0.9,
+            is_new_cluster=True,
+            title="Messerangriff in Berlin",
+            summary="Die Polizei sucht den Täter.",
+            licence=None,
+            licence_url=None,
+            rights_verified=False,
+            source_key="welt",
+        )
+    )
+    followup: bool = service.blocks_unverified_quota(
+        PublicationDecisionInput(
+            confidence_score=0.99,
+            relevance_score=0.9,
+            is_new_cluster=False,
+            title="Mindestlohn steigt",
+            summary="Neue Details zur Grenze.",
+            licence=None,
+            licence_url=None,
+            rights_verified=False,
+            source_key="welt",
+        )
+    )
+    weak: bool = service.blocks_unverified_quota(
+        PublicationDecisionInput(
+            confidence_score=0.99,
+            relevance_score=0.2,
+            is_new_cluster=True,
+            title="Mindestlohn steigt",
+            summary="Kurze Meldung.",
+            licence=None,
+            licence_url=None,
+            rights_verified=False,
+            source_key="welt",
+        )
+    )
+    keyword: bool = service.blocks_unverified_quota(
+        PublicationDecisionInput(
+            confidence_score=0.99,
+            relevance_score=0.9,
+            is_new_cluster=True,
+            title="ACHTUNG Mindestlohn",
+            summary="Kurze Meldung.",
+            licence=None,
+            licence_url=None,
+            rights_verified=False,
+            source_key="welt",
+        )
+    )
+    assert sensitive is True
+    assert followup is True
+    assert weak is True
+    assert keyword is True
