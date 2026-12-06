@@ -1,8 +1,10 @@
+import { TOPIC_COVER_ASSET_VERSION } from "./topicCovers";
+
 export const SITE_NAME: string = "newsForGermanyRU";
 export const SITE_DESCRIPTION: string =
   "Новости Германии для русскоязычных читателей: политика, экономика и повседневная жизнь.";
 export const DEFAULT_PUBLIC_ORIGIN: string = "https://simplenewsapp.de";
-export const DEFAULT_OG_IMAGE_PATH: string = "/topic-covers/life/001.jpg";
+export const DEFAULT_OG_IMAGE_PATH: string = `/topic-covers/life/001.jpg?v=${TOPIC_COVER_ASSET_VERSION}`;
 
 export type RobotsDirective = "index, follow" | "noindex, nofollow";
 

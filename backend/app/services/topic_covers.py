@@ -13,6 +13,11 @@ _MANIFEST_PATH: Final[Path] = (
     Path(__file__).resolve().parent.parent / "data" / "topic_covers_manifest.json"
 )
 
+# Telegram caches sendPhoto by the exact URL and keeps the old bytes after the
+# file at that path is replaced. Bump this when cover JPEGs change in place.
+# Keep in sync with TOPIC_COVER_ASSET_VERSION in frontend/src/lib/topicCovers.ts.
+TOPIC_COVER_ASSET_VERSION: Final[str] = "20261206"
+
 
 @lru_cache(maxsize=1)
 def _load_manifest() -> dict[str, tuple[str, ...]]:
@@ -48,4 +53,4 @@ def topic_cover_relative_path(
     if not files:
         return None
     index: int = abs(int(news_id)) % len(files)
-    return f"/topic-covers/{pool_key}/{files[index]}"
+    return f"/topic-covers/{pool_key}/{files[index]}?v={TOPIC_COVER_ASSET_VERSION}"

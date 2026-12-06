@@ -6,12 +6,12 @@ from app.services.topic_covers import topic_cover_relative_path
 def test_topic_cover_path_stable_for_same_id() -> None:
     a: str | None = topic_cover_relative_path(NewsTopic.ECONOMY, 10)
     b: str | None = topic_cover_relative_path(NewsTopic.ECONOMY, 10)
-    assert a == b == "/topic-covers/economy/001.jpg"
+    assert a == b == "/topic-covers/economy/001.jpg?v=20261206"
 
 
 def test_topic_cover_path_uses_topic_folder() -> None:
     path: str | None = topic_cover_relative_path(NewsTopic.POLITICS, 10)
-    assert path == "/topic-covers/politics/001.jpg"
+    assert path == "/topic-covers/politics/001.jpg?v=20261206"
 
 
 def test_topic_cover_path_prefers_cover_tag_folder() -> None:
@@ -26,7 +26,7 @@ def test_topic_cover_path_prefers_cover_tag_folder() -> None:
 
 def test_topic_cover_falls_back_when_tag_pool_missing() -> None:
     path: str | None = topic_cover_relative_path(NewsTopic.LIFE, 10, cover_tag=None)
-    assert path == "/topic-covers/life/001.jpg"
+    assert path == "/topic-covers/life/001.jpg?v=20261206"
 
 
 def test_coerce_cover_tag_sport_from_russian() -> None:

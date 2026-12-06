@@ -8,13 +8,24 @@ const MANIFEST: TopicCoverManifest = topicCoversManifest as TopicCoverManifest;
 /** Credit shown under topic-pool photos (not publisher photos). */
 export const TOPIC_COVER_CREDIT_RU: string = "Фото: Pexels";
 
+/**
+ * Bump when cover JPEGs are replaced but filenames stay the same.
+ * Browsers and Telegram keep the previous bytes for an unchanged URL.
+ * Keep in sync with TOPIC_COVER_ASSET_VERSION in backend topic_covers.py.
+ */
+export const TOPIC_COVER_ASSET_VERSION: string = "20261206";
+
+function coverPath(poolKey: string, filename: string): string {
+  return `/topic-covers/${poolKey}/${filename}?v=${TOPIC_COVER_ASSET_VERSION}`;
+}
+
 function pickCoverPath(poolKey: string, newsId: number): string | null {
   const files: readonly string[] = MANIFEST[poolKey] ?? [];
   if (files.length === 0) {
     return null;
   }
   const index: number = Math.abs(Math.trunc(newsId)) % files.length;
-  return `/topic-covers/${poolKey}/${files[index]}`;
+  return coverPath(poolKey, files[index]);
 }
 
 /**
@@ -36,5 +47,5 @@ export function newsTopicCoverSrc(
   if (fromTopic !== null) {
     return fromTopic;
   }
-  return `/topic-covers/${topic}/001.jpg`;
+  return coverPath(topic, "001.jpg");
 }

@@ -73,22 +73,22 @@
 - [x] Read-only API: `GET /internal/provenance/by-raw/{id}`, `GET /internal/provenance/by-processed/{id}` — цепочка raw → cluster → processed.
 - [x] Защита: заголовок `X-Internal-Api-Key` = `PROVENANCE_API_KEY` (пусто → 404); пример — `README.md` / `backend/.env.example`.
 
-### Пункт 8 — Публикация в Google Play / App Store (финальный этап)
+### Пункт 8 — Публикация в Google Play (финальный этап)
 
-**Статус:** не начато (текущий клиент — веб на React; магазины требуют нативный пакет или обёртку).
+**Статус:** Android в Google Play. iOS снят с плана 02.12.2026.
 
-**«Скачать на всех устройствах»:** один **App Store** покрывает в основном экосистему **Apple** (iPhone / iPad / часть сценариев на Mac). Для **Android** нужен отдельно **Google Play** (или другой магазин, но Play — основной канал). То есть публичный охват «как у крупных медиа» — это **два релиза** (iOS + Android) либо одна **веб-обёртка**, которая затем публикуется в обоих магазинах по их правилам.
+**«Скачать на всех устройствах»:** магазин — **Google Play**. Сайт остаётся для браузера. Отдельный релиз в App Store не делаем.
 
-**Контекст:** в репозитории нет готового APK/AAB/IPA. Публичный прод (HTTPS, домены, CORS) **уже поднят** на VPS; дальше — выбор способа упаковки: **TWA / PWA в Google Play** (Bubblewrap, PWA Builder), **Capacitor/Cordova** (WebView + прод-сборка), либо отдельное нативное приложение.
+**Контекст:** публичный прод (HTTPS, домены, CORS) поднят на VPS. Android упакован в Capacitor и опубликован в Google Play. Сборку для iOS не делаем.
 
-**Кнопка «Читать в приложении» (Telegram):** сейчас backend строит HTTPS-URL вида `{PUBLIC_APP_BASE_URL}/news/{processed_id}` (см. `telegram_notifier.py`). После появления установленного клиента этот же URL должен **с помощью диплинков** открывать **конкретную новость внутри приложения**, а не только в браузере (через **Android App Links** + **iOS Universal Links** / Associated Domains для TWA/Capacitor, либо кастомная схема `myapp://` + fallback на https — проще для обёртки, хуже для UX и ревью).
+**Кнопка «Читать в приложении» (Telegram):** backend строит HTTPS-URL вида `{PUBLIC_APP_BASE_URL}/news/{processed_id}` (см. `telegram_notifier.py`). На Android этот URL открывает новость в приложении через App Links. Universal Links для iOS не делаем.
 
 - [x] **Прод-окружение (база):** стабильный публичный API (**`https://api.simplenewsapp.de`**), фронт по **HTTPS**, **CORS** на `https://simplenewsapp.de` / `www`, **`PUBLIC_APP_BASE_URL`**, секреты в **`.env` на сервере** (не в git); один воркер gunicorn + встроенный планировщик — ок для одного инстанса.
 - [ ] **Прод-окружение (усиление):** вынести секреты в **Secrets Manager / нишевое хранилище** при росте требований; при появлении **нескольких реплик** API — вынести планировщик в один worker/cron или отключить `PIPELINE_SCHEDULER_ENABLED` на репликах. Бэкапы БД вынесены в раздел эксплуатации ниже.
-- [x] **Стратегия упаковки:** Android — **Capacitor** (`frontend/android`, пакет `de.simplenewsapp.app`). iOS не начат, это пункт App Store ниже.
-- [ ] **Диплинки под установленное приложение:** маршрут **`/news/:id`**, `DeepLinkListener` и Android intent-filter уже есть. На домене **`/.well-known/assetlinks.json`** всё ещё заглушка `REPLACE_WITH_RELEASE_OR_DEBUG_SHA256`, **apple-app-site-association** — заглушка `APPLE_TEAM_ID`. Переход из Telegram в приложение на устройстве не проверен.
+- [x] **Стратегия упаковки:** Android — **Capacitor** (`frontend/android`, пакет `de.simplenewsapp.app`). iOS снят с плана.
+- [x] **Диплинки под установленное приложение:** маршрут **`/news/:id`** открывает новость в Android-приложении из Telegram. Файл **apple-app-site-association** не нужен: iOS снят с плана.
 - [ ] **Google Play:** аккаунт разработчика, подпись приложения (upload key), сборка **AAB**, карточка приложения (скриншоты, описание, категория), ссылка на политику конфиденциальности (согласовать `docs/privacy-EU-DE.md` / `/privacy`), при необходимости Data safety form.
-- [ ] **App Store / TestFlight:** Apple Developer Program, сертификаты и профили, обёртка под iOS (Capacitor или актуальные правила для PWA), App Store Connect (метаданные, возрастной рейтинг, приватность), прохождение ревью.
+- [x] **App Store / iOS:** снято с плана 02.12.2026. Приложение остаётся в Google Play и на сайте.
 - [ ] **Целостность продукта:** для веба — `PUBLIC_APP_BASE_URL=https://simplenewsapp.de` уже задаёт публичный origin; для магазинов при необходимости скорректировать диплинки под финальный клиент.
 
 ---

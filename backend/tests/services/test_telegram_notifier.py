@@ -149,7 +149,7 @@ def test_send_notice_includes_read_in_app_markup_when_base_url_set() -> None:
     post_url: str = str(mock_post.call_args[0][0])
     assert "sendPhoto" in post_url
     payload: dict[str, object] = mock_post.call_args.kwargs["json"]
-    assert payload["photo"] == "https://app.example.com/topic-covers/life/003.jpg"
+    assert payload["photo"] == "https://app.example.com/topic-covers/life/003.jpg?v=20261206"
     mk: object = payload.get("reply_markup")
     assert isinstance(mk, dict)
     rows: object = mk["inline_keyboard"]
@@ -249,7 +249,7 @@ def test_send_notice_uses_topic_cover_photo_when_base_url_set() -> None:
     post_url: str = str(mock_post.call_args[0][0])
     assert "sendPhoto" in post_url
     payload: dict[str, object] = mock_post.call_args.kwargs["json"]
-    assert payload["photo"] == "https://app.example.com/topic-covers/politics/008.jpg"
+    assert payload["photo"] == "https://app.example.com/topic-covers/politics/008.jpg?v=20261206"
     assert "caption" in payload
     assert "parse_mode" in payload
     assert "reply_markup" in payload
