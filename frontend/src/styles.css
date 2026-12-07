@@ -1799,6 +1799,67 @@ a:visited {
   height: auto;
 }
 
+/*
+ * Short landscape (phone on its side, tablet held horizontally):
+ * a full-width cover is taller than the screen. On the phone snap layout,
+ * mandatory snap only rests at the start of a card, so the text and actions
+ * under the photo cannot be reached. On a wider tablet the feed is an
+ * overflow:auto box with overscroll contained, so a touch drag never reaches
+ * the page. Let the document scroll and keep the cover short enough that the
+ * article starts on screen.
+ */
+@media (orientation: landscape) and (max-height: 1024px) and (pointer: coarse),
+  (orientation: landscape) and (max-height: 640px) {
+  html:has(.feed-page),
+  html:has(.feed-page) body,
+  html:has(.feed-page) #root {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  #root:has(.feed-page),
+  .container:has(.feed-page),
+  .feed-page,
+  .feed-page .tiktok-feed {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    flex: none;
+  }
+
+  .tiktok-feed-scroll {
+    display: block;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    flex: none;
+    overflow: visible;
+    overscroll-behavior: auto;
+    scroll-snap-type: none;
+  }
+
+  .tiktok-feed-snap,
+  .tiktok-feed-snap.swipe-to-read-snap {
+    height: auto;
+    min-height: auto;
+    scroll-snap-align: none;
+  }
+
+  .tiktok-feed-snap .news-card-immersive {
+    height: auto;
+    min-height: auto;
+  }
+
+  .tiktok-feed-snap .news-card-image {
+    max-height: min(10rem, 34dvh);
+    width: 100%;
+    object-fit: cover;
+    object-position: center;
+  }
+}
+
 .tiktok-feed-sentinel {
   display: flex;
   align-items: center;
