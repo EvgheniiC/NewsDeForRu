@@ -55,7 +55,8 @@ class Settings(BaseSettings):
     # When True, items merged into an existing story cluster are not auto published (duplicates / follow-ups).
     auto_publish_review_on_duplicate_cluster: bool = True
     # Unlicensed publishers only: on every Nth pipeline run, publish this many cards
-    # per topic and this many extra urgent cards. Other runs leave them in moderation.
+    # per topic and this many extra urgent cards from the moderation queue
+    # (RSS time still inside the feed window). Other runs leave them waiting.
     # Licensed sources ignore this cap.
     unverified_auto_publish_per_topic: int = Field(default=3, ge=0, le=30)
     unverified_auto_publish_every_n_runs: int = Field(default=5, ge=1, le=48)

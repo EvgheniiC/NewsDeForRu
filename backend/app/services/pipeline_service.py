@@ -2,7 +2,7 @@ import logging
 import re
 import threading
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from app.core.config import settings as app_settings
 from app.core.database import SessionLocal
@@ -26,14 +26,12 @@ from app.services.official_data_ingestion import (
     IngestionProvider,
 )
 from app.services.news_attribution import public_source_fields
-from app.services.publication_service import (
-    PublicationDecisionInput,
-    PublicationReviewReason,
-    PublicationService,
-)
+from app.services.news_origin_policy import has_verified_licence
+from app.services.publication_service import PublicationDecisionInput, PublicationService
 from app.services.publisher_editorial import is_publisher_editorial_source
 from app.services.unverified_publish_quota import (
     UNVERIFIED_QUOTA_COUNTER_KEY,
+    UNVERIFIED_QUOTA_PUBLISHED_LOOKBACK,
     UnverifiedQuotaCandidate,
     select_unverified_auto_publish_ids,
     unverified_quota_is_due,
@@ -86,6 +84,44 @@ class _QuotaDraft:
     source_url: str
     source_name: str
     changes_notice: str
+
+
+def _quota_decision_input(
+    row: ProcessedNews,
+    raw: RawNewsItem,
+    *,
+    source_key: str,
+    relevance_score: float,
+    is_first_story: bool,
+    has_primary_source: bool,
+) -> PublicationDecisionInput:
+    """Build the quota gate input from a card already stored for moderation."""
+    return PublicationDecisionInput(
+        confidence_score=row.confidence_score,
+        relevance_score=relevance_score,
+        is_new_cluster=is_first_story,
+        title=raw.title,
+        summary=raw.summary,
+        licence=row.licence,
+        licence_url=row.licence_url,
+        rights_verified=row.rights_verified,
+        source_key=source_key,
+        has_primary_source=has_primary_source,
+    )
+
+
+def _is_first_story_card(row: ProcessedNews) -> bool:
+    """True when this card opened the story cluster.
+
+    A later retelling of the same story stays in moderation and does not take
+    a second quota slot.
+    """
+    raw: RawNewsItem | None = row.raw_item
+    if raw is None:
+        return False
+    if any(link.is_primary for link in raw.cluster_items):
+        return True
+    return row.cluster_id is None and not raw.cluster_items
 
 
 @dataclass(frozen=True)
@@ -224,6 +260,157 @@ class PipelineService:
             if sent_push:
                 self.repository.mark_push_notified(processed_id)
 
+    def _quota_draft_from_review(self, row: ProcessedNews) -> _QuotaDraft | None:
+        """Return a quota candidate, or None when the waiting card fails a gate.
+
+        The stored relevance score is the publisher bypass (always 1.0). Cards
+        without a confirmed primary source are scored again so sport and
+        celebrity items do not fill the quota.
+        """
+        raw: RawNewsItem | None = row.raw_item
+        if raw is None or raw.source is None:
+            return None
+        source_key: str = raw.source.source_key
+        if not is_publisher_editorial_source(source_key):
+            return None
+        if has_verified_licence(
+            rights_verified=row.rights_verified,
+            licence=row.licence,
+            licence_url=row.licence_url,
+        ):
+            return None
+        has_primary_source: bool = bool((raw.primary_source_url or "").strip())
+        is_first_story: bool = _is_first_story_card(row)
+        if self.context.publication.blocks_unverified_quota(
+            _quota_decision_input(
+                row,
+                raw,
+                source_key=source_key,
+                relevance_score=1.0,
+                is_first_story=is_first_story,
+                has_primary_source=has_primary_source,
+            )
+        ):
+            return None
+        if not has_primary_source:
+            measured: RelevanceResult = self.context.relevance_filter.evaluate(
+                raw.title,
+                raw.summary,
+                source_key=source_key,
+                apply_publisher_bypass=False,
+            )
+            if self.context.publication.blocks_unverified_quota(
+                _quota_decision_input(
+                    row,
+                    raw,
+                    source_key=source_key,
+                    relevance_score=measured.score,
+                    is_first_story=is_first_story,
+                    has_primary_source=False,
+                )
+            ):
+                return None
+        public_name: str
+        public_url: str
+        public_name, public_url = public_source_fields(
+            source_key=source_key,
+            publisher_name=raw.source.name,
+            publisher_url=raw.url,
+            primary_source_url=raw.primary_source_url,
+            primary_source_name=raw.primary_source_name,
+            rights_verified=row.rights_verified,
+            licence=row.licence,
+            licence_url=row.licence_url,
+        )
+        return _QuotaDraft(
+            processed_id=row.id,
+            topic=row.topic.value,
+            importance_score=float(row.importance_ai_score),
+            confidence_score=row.confidence_score,
+            is_urgent=row.is_urgent,
+            title=row.title,
+            cover_tag=row.cover_tag,
+            summary=row.one_sentence_summary,
+            source_url=public_url,
+            source_name=public_name,
+            changes_notice=row.changes_notice or "",
+        )
+
+    def _load_quota_drafts(self, published_since: datetime) -> list[_QuotaDraft]:
+        """Load waiting publisher cards the feed can still show."""
+        rows: list[ProcessedNews] = self.repository.list_unlicensed_publisher_reviews(
+            published_since=published_since
+        )
+        drafts: list[_QuotaDraft] = []
+        for row in rows:
+            draft: _QuotaDraft | None = self._quota_draft_from_review(row)
+            if draft is not None:
+                drafts.append(draft)
+        return drafts
+
+    def _publish_unverified_quota(
+        self,
+        *,
+        quota_due: bool,
+        run_id: str,
+        review_ids_this_run: set[int],
+    ) -> int:
+        """Publish the per-topic quota from the waiting queue.
+
+        Returns how many of this run's own review cards were promoted. Cards
+        drafted on earlier passes are published too, but they are not part of
+        this run's processed counters.
+        """
+        if not quota_due:
+            return 0
+        per_topic: int = app_settings.unverified_auto_publish_per_topic
+        if per_topic <= 0:
+            return 0
+        published_since: datetime = datetime.utcnow() - UNVERIFIED_QUOTA_PUBLISHED_LOOKBACK
+        drafts: list[_QuotaDraft] = self._load_quota_drafts(published_since)
+        selected_ids: list[int] = select_unverified_auto_publish_ids(
+            [
+                UnverifiedQuotaCandidate(
+                    processed_id=draft.processed_id,
+                    topic=draft.topic,
+                    importance_score=draft.importance_score,
+                    confidence_score=draft.confidence_score,
+                    is_urgent=draft.is_urgent,
+                )
+                for draft in drafts
+            ],
+            per_topic=per_topic,
+            per_urgent=per_topic,
+        )
+        promoted: int = self.repository.publish_without_moderation(selected_ids)
+        this_run_promoted: int = min(
+            promoted,
+            sum(1 for item_id in selected_ids if item_id in review_ids_this_run),
+        )
+        if promoted:
+            logger.info(
+                "Unverified publisher quota published=%s backlog=%s per_topic=%s run_id=%s",
+                promoted,
+                promoted - this_run_promoted,
+                per_topic,
+                run_id,
+            )
+        selected_set: set[int] = set(selected_ids)
+        for draft in drafts:
+            if draft.processed_id not in selected_set or not draft.is_urgent:
+                continue
+            self._dispatch_urgent_notice(
+                processed_id=draft.processed_id,
+                title=draft.title,
+                topic=NewsTopic(draft.topic),
+                cover_tag=draft.cover_tag,
+                summary=draft.summary,
+                source_url=draft.source_url,
+                source_name=draft.source_name,
+                changes_notice=draft.changes_notice,
+            )
+        return this_run_promoted
+
     def run(self, run_id: str) -> PipelineRunResponse:
         provider_stats: tuple[IngestionStats, ...] = tuple(
             provider.run() for provider in self.context.ingestion_providers
@@ -264,7 +451,7 @@ class PipelineService:
         processed_count: int = 0
         published: int = 0
         needs_review: int = 0
-        quota_drafts: list[_QuotaDraft] = []
+        review_ids_this_run: set[int] = set()
         item_errors: int = 0
         item_error_details: list[PipelineItemErrorDetail] = []
         details_truncated_logged: bool = False
@@ -471,7 +658,7 @@ class PipelineService:
                 source_key=source_key,
                 has_primary_source=has_primary_source,
             )
-            publication_status, review_reason = self.context.publication.decide_status(decision_inp)
+            publication_status, _reason = self.context.publication.decide_status(decision_inp)
             if (
                 source_key == "eurostat"
                 and publication_status == PipelineStatus.PUBLISHED
@@ -539,6 +726,8 @@ class PipelineService:
                 is_positive=llm_output.is_positive,
             )
             saved: ProcessedNews = self.repository.create_processed_news(processed_item)
+            if publication_status != PipelineStatus.PUBLISHED:
+                review_ids_this_run.add(saved.id)
             if publication_status == PipelineStatus.PUBLISHED and is_urgent:
                 notice_url: str = public_url if publisher_item else saved.source_url
                 notice_name: str = public_name if publisher_item else publisher_name
@@ -551,27 +740,6 @@ class PipelineService:
                     source_url=notice_url,
                     source_name=notice_name,
                     changes_notice=saved.changes_notice or "",
-                )
-            if (
-                review_reason == PublicationReviewReason.LICENCE
-                and publisher_item
-                and publication_status == PipelineStatus.NEEDS_REVIEW
-                and not self.context.publication.blocks_unverified_quota(decision_inp)
-            ):
-                quota_drafts.append(
-                    _QuotaDraft(
-                        processed_id=saved.id,
-                        topic=topic.value,
-                        importance_score=float(llm_output.importance_score),
-                        confidence_score=llm_output.confidence_score,
-                        is_urgent=is_urgent,
-                        title=saved.title,
-                        cover_tag=saved.cover_tag,
-                        summary=saved.one_sentence_summary,
-                        source_url=public_url if publisher_item else saved.source_url,
-                        source_name=public_name if publisher_item else publisher_name,
-                        changes_notice=saved.changes_notice or "",
-                    )
                 )
             self.repository.update_raw_status(
                 raw_item=raw_item,
@@ -589,7 +757,6 @@ class PipelineService:
             quota_run_index,
             every_n_runs=app_settings.unverified_auto_publish_every_n_runs,
         )
-        quota_per_topic: int = app_settings.unverified_auto_publish_per_topic if quota_due else 0
         if not quota_due:
             logger.info(
                 "Unverified publisher quota skipped run_index=%s every_n_runs=%s run_id=%s",
@@ -597,44 +764,13 @@ class PipelineService:
                 app_settings.unverified_auto_publish_every_n_runs,
                 run_id,
             )
-        selected_ids: list[int] = select_unverified_auto_publish_ids(
-            [
-                UnverifiedQuotaCandidate(
-                    processed_id=draft.processed_id,
-                    topic=draft.topic,
-                    importance_score=draft.importance_score,
-                    confidence_score=draft.confidence_score,
-                    is_urgent=draft.is_urgent,
-                )
-                for draft in quota_drafts
-            ],
-            per_topic=quota_per_topic,
-            per_urgent=quota_per_topic,
+        promoted_this_run: int = self._publish_unverified_quota(
+            quota_due=quota_due,
+            run_id=run_id,
+            review_ids_this_run=review_ids_this_run,
         )
-        promoted: int = self.repository.publish_without_moderation(selected_ids)
-        if promoted:
-            published += promoted
-            needs_review -= promoted
-            logger.info(
-                "Unverified publisher quota published=%s per_topic=%s run_id=%s",
-                promoted,
-                app_settings.unverified_auto_publish_per_topic,
-                run_id,
-            )
-        selected_set: set[int] = set(selected_ids)
-        for draft in quota_drafts:
-            if draft.processed_id not in selected_set or not draft.is_urgent:
-                continue
-            self._dispatch_urgent_notice(
-                processed_id=draft.processed_id,
-                title=draft.title,
-                topic=NewsTopic(draft.topic),
-                cover_tag=draft.cover_tag,
-                summary=draft.summary,
-                source_url=draft.source_url,
-                source_name=draft.source_name,
-                changes_notice=draft.changes_notice,
-            )
+        published += promoted_this_run
+        needs_review -= promoted_this_run
 
         out: PipelineRunResponse = PipelineRunResponse(
             fetched=ingestion_stats.fetched,

@@ -609,6 +609,29 @@ class NewsRepository:
         )
         return list(self.db_session.execute(query).scalars().all())
 
+    def list_unlicensed_publisher_reviews(self, *, published_since: datetime) -> list[ProcessedNews]:
+        """Return publisher cards still in moderation with a recent RSS time.
+
+        Licensed sources are not in this set. The caller applies the quota
+        quality gates and the per-topic cap.
+        """
+        publisher_keys: tuple[str, ...] = tuple(sorted(PUBLISHER_EDITORIAL_SOURCE_KEYS))
+        query: Select[tuple[ProcessedNews]] = (
+            select(ProcessedNews)
+            .join(RawNewsItem, ProcessedNews.raw_item_id == RawNewsItem.id)
+            .join(Source, Source.id == RawNewsItem.source_id)
+            .where(
+                ProcessedNews.publication_status == PipelineStatus.NEEDS_REVIEW,
+                RawNewsItem.published_at >= published_since,
+                Source.source_key.in_(publisher_keys),
+            )
+            .options(
+                selectinload(ProcessedNews.raw_item).selectinload(RawNewsItem.source),
+                selectinload(ProcessedNews.raw_item).selectinload(RawNewsItem.cluster_items),
+            )
+        )
+        return list(self.db_session.execute(query).scalars().all())
+
     def count_published_created_between(
         self,
         *,

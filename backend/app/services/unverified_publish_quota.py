@@ -1,8 +1,12 @@
 """Pick which unlicensed publisher cards leave moderation after one run."""
 
-UNVERIFIED_QUOTA_COUNTER_KEY: str = "unverified_publish_quota"
-
 from dataclasses import dataclass
+from datetime import timedelta
+
+UNVERIFIED_QUOTA_COUNTER_KEY: str = "unverified_publish_quota"
+# Topic tabs hide a card once its RSS time is older than this. Publishing
+# anything older would leave it in the database and still off the feed.
+UNVERIFIED_QUOTA_PUBLISHED_LOOKBACK: timedelta = timedelta(days=3)
 
 
 @dataclass(frozen=True)
