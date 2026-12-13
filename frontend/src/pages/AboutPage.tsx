@@ -63,7 +63,7 @@ export function AboutPage(): JSX.Element {
     <section className="legal-page about-page">
       <h1>О проекте</h1>
       {projectGoalParagraphs.map((paragraph: string) => (
-        <p key={paragraph}>{paragraph}</p>
+        <p key={paragraph}>{renderNewsText(paragraph)}</p>
       ))}
 
       <h2>Новости проекта</h2>

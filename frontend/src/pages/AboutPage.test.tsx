@@ -23,4 +23,14 @@ test("AboutPage shows the project goal and the latest updates", (): void => {
   const playLink: HTMLAnchorElement = screen.getByRole("link", { name: "Google Play" });
   expect(playLink.getAttribute("href")).toBe(GOOGLE_PLAY_APP_URL);
   expect(playLink.textContent).toBe("Google Play");
+
+  expect(screen.getByRole("link", { name: "Pexels" }).getAttribute("href")).toBe(
+    "https://www.pexels.com",
+  );
+  expect(screen.getByRole("link", { name: "Unsplash" }).getAttribute("href")).toBe(
+    "https://unsplash.com",
+  );
+  expect(screen.getByRole("link", { name: "Pixabay" }).getAttribute("href")).toBe(
+    "https://pixabay.com",
+  );
 });

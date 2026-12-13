@@ -540,10 +540,6 @@ a:visited {
     overflow: visible;
   }
 
-  .tiktok-feed-snap .news-topic-cover__disclaimer {
-    flex-shrink: 0;
-  }
-
   .tiktok-feed-snap .news-card-body-immersive {
     flex: 0 0 auto;
     overflow: visible;
@@ -977,13 +973,6 @@ a:visited {
 
 .news-topic-cover--detail {
   margin: 10px 0 14px;
-}
-
-.news-topic-cover__disclaimer {
-  margin: 4px 0 0;
-  font-size: 0.75rem;
-  line-height: 1.3;
-  color: var(--muted, #6b7280);
 }
 
 .news-card-image {

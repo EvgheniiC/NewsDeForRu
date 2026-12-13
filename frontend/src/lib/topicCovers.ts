@@ -5,9 +5,6 @@ type TopicCoverManifest = Record<string, readonly string[]>;
 
 const MANIFEST: TopicCoverManifest = topicCoversManifest as TopicCoverManifest;
 
-/** Credit shown under topic-pool photos (not publisher photos). */
-export const TOPIC_COVER_CREDIT_RU: string = "Фото: Pexels";
-
 /**
  * Bump when cover JPEGs are replaced but filenames stay the same.
  * Browsers and Telegram keep the previous bytes for an unchanged URL.

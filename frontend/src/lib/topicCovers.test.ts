@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { TOPIC_COVER_ASSET_VERSION, TOPIC_COVER_CREDIT_RU, newsTopicCoverSrc } from "./topicCovers";
+import { TOPIC_COVER_ASSET_VERSION, newsTopicCoverSrc } from "./topicCovers";
 
 describe("newsTopicCoverSrc", () => {
   it("picks a stable file from the topic pool", () => {
@@ -21,9 +21,5 @@ describe("newsTopicCoverSrc", () => {
     expect(newsTopicCoverSrc("life", 10)).toBe(
       `/topic-covers/life/001.jpg?v=${TOPIC_COVER_ASSET_VERSION}`,
     );
-  });
-
-  it("credits Pexels under topic-pool photos", () => {
-    expect(TOPIC_COVER_CREDIT_RU).toBe("Фото: Pexels");
   });
 });

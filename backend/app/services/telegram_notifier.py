@@ -21,7 +21,6 @@ _MAX_MESSAGE_CHARS: Final[int] = 3900
 _MAX_CAPTION_CHARS: Final[int] = 1024
 
 _READ_IN_APP_LABEL: Final[str] = "Читать в приложении"
-_COVER_CREDIT: Final[str] = "Фото: Pexels"
 
 _DIGEST_HEADERS_BY_HOUR: Final[dict[int, str]] = {
     7: "🕖 07:00 — важное за сегодня",
@@ -135,8 +134,6 @@ def _format_published_html(
             f'Источник: <a href="{url_esc}">{html.escape(source_name.strip() or "оригинал")}</a>',
             "",
             html.escape(changes_notice.strip() or "Неофициальная AI-суммаризация на русском языке."),
-            "",
-            html.escape(_COVER_CREDIT),
         ]
     )
     body: str = "\n".join(lines)
