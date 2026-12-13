@@ -7,8 +7,9 @@
    The card is an original factual draft, names nobody, and contains no source
    link. Every fifth pipeline run publishes a small per-topic quota and the
    same number of extra urgent cards from the cards still waiting in
-   moderation. The rest stay there. The title stays short. The body is twice
-   the previous unlicensed draft.
+   moderation. Violence and attack stories are published on every run, into
+   the urgent feed, and do not take a topic slot. The rest stay in moderation.
+   The title stays short. The body is twice the previous unlicensed draft.
 """
 
 from enum import StrEnum

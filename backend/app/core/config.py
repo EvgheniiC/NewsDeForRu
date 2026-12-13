@@ -57,6 +57,8 @@ class Settings(BaseSettings):
     # Unlicensed publishers only: on every Nth pipeline run, publish this many cards
     # per topic and this many extra urgent cards from the moderation queue
     # (RSS time still inside the feed window). Other runs leave them waiting.
+    # Violence and attack stories use the same count, but on every run, and go
+    # straight to the urgent feed. They do not take a topic slot.
     # Licensed sources ignore this cap.
     unverified_auto_publish_per_topic: int = Field(default=3, ge=0, le=30)
     unverified_auto_publish_every_n_runs: int = Field(default=5, ge=1, le=48)

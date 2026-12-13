@@ -28,11 +28,13 @@ from app.services.official_data_ingestion import (
 from app.services.news_attribution import public_source_fields
 from app.services.news_origin_policy import has_verified_licence
 from app.services.publication_service import PublicationDecisionInput, PublicationService
-from app.services.publisher_editorial import is_publisher_editorial_source
+from app.services.publisher_editorial import is_publisher_editorial_source, is_sensitive_incident
 from app.services.unverified_publish_quota import (
+    UNVERIFIED_INCIDENT_LOOKBACK,
     UNVERIFIED_QUOTA_COUNTER_KEY,
     UNVERIFIED_QUOTA_PUBLISHED_LOOKBACK,
     UnverifiedQuotaCandidate,
+    select_incident_publish_ids,
     select_unverified_auto_publish_ids,
     unverified_quota_is_due,
 )
@@ -411,6 +413,129 @@ class PipelineService:
             )
         return this_run_promoted
 
+    def _incident_draft_from_review(self, row: ProcessedNews) -> _QuotaDraft | None:
+        """Return an attack card for the urgent feed, or None when it stays in review.
+
+        Life-impact scoring is skipped. The card is marked urgent even when the
+        breaking-news detector did not flag the German RSS text.
+        """
+        raw: RawNewsItem | None = row.raw_item
+        if raw is None or raw.source is None:
+            return None
+        source_key: str = raw.source.source_key
+        if not is_publisher_editorial_source(source_key):
+            return None
+        if not is_sensitive_incident(raw.title, raw.summary):
+            return None
+        if has_verified_licence(
+            rights_verified=row.rights_verified,
+            licence=row.licence,
+            licence_url=row.licence_url,
+        ):
+            return None
+        has_primary_source: bool = bool((raw.primary_source_url or "").strip())
+        is_first_story: bool = _is_first_story_card(row)
+        if self.context.publication.blocks_sensitive_incident_publish(
+            _quota_decision_input(
+                row,
+                raw,
+                source_key=source_key,
+                relevance_score=1.0,
+                is_first_story=is_first_story,
+                has_primary_source=has_primary_source,
+            )
+        ):
+            return None
+        public_name: str
+        public_url: str
+        public_name, public_url = public_source_fields(
+            source_key=source_key,
+            publisher_name=raw.source.name,
+            publisher_url=raw.url,
+            primary_source_url=raw.primary_source_url,
+            primary_source_name=raw.primary_source_name,
+            rights_verified=row.rights_verified,
+            licence=row.licence,
+            licence_url=row.licence_url,
+        )
+        return _QuotaDraft(
+            processed_id=row.id,
+            topic=row.topic.value,
+            importance_score=float(row.importance_ai_score),
+            confidence_score=row.confidence_score,
+            is_urgent=True,
+            title=row.title,
+            cover_tag=row.cover_tag,
+            summary=row.one_sentence_summary,
+            source_url=public_url,
+            source_name=public_name,
+            changes_notice=row.changes_notice or "",
+        )
+
+    def _publish_sensitive_incidents(
+        self,
+        *,
+        run_id: str,
+        review_ids_this_run: set[int],
+    ) -> int:
+        """Publish waiting attack stories onto the urgent feed on every run.
+
+        Returns how many of this run's own review cards were promoted.
+        """
+        limit: int = app_settings.unverified_auto_publish_per_topic
+        if limit <= 0:
+            return 0
+        published_since: datetime = datetime.utcnow() - UNVERIFIED_INCIDENT_LOOKBACK
+        rows: list[ProcessedNews] = self.repository.list_unlicensed_publisher_reviews(
+            published_since=published_since
+        )
+        drafts: list[_QuotaDraft] = []
+        for row in rows:
+            draft: _QuotaDraft | None = self._incident_draft_from_review(row)
+            if draft is not None:
+                drafts.append(draft)
+        selected_ids: list[int] = select_incident_publish_ids(
+            [
+                UnverifiedQuotaCandidate(
+                    processed_id=draft.processed_id,
+                    topic=draft.topic,
+                    importance_score=draft.importance_score,
+                    confidence_score=draft.confidence_score,
+                    is_urgent=True,
+                )
+                for draft in drafts
+            ],
+            limit=limit,
+        )
+        promoted: int = self.repository.publish_without_moderation(selected_ids, mark_urgent=True)
+        this_run_promoted: int = min(
+            promoted,
+            sum(1 for item_id in selected_ids if item_id in review_ids_this_run),
+        )
+        if promoted:
+            logger.info(
+                "Sensitive incidents published=%s backlog=%s limit=%s run_id=%s",
+                promoted,
+                promoted - this_run_promoted,
+                limit,
+                run_id,
+            )
+        selected_set: set[int] = set(selected_ids)
+        for draft in drafts:
+            if draft.processed_id not in selected_set:
+                continue
+            self._dispatch_urgent_notice(
+                processed_id=draft.processed_id,
+                title=draft.title,
+                topic=NewsTopic(draft.topic),
+                cover_tag=draft.cover_tag,
+                summary=draft.summary,
+                source_url=draft.source_url,
+                source_name=draft.source_name,
+                changes_notice=draft.changes_notice,
+            )
+        return this_run_promoted
+
     def run(self, run_id: str) -> PipelineRunResponse:
         provider_stats: tuple[IngestionStats, ...] = tuple(
             provider.run() for provider in self.context.ingestion_providers
@@ -764,13 +889,17 @@ class PipelineService:
                 app_settings.unverified_auto_publish_every_n_runs,
                 run_id,
             )
+        incident_promoted: int = self._publish_sensitive_incidents(
+            run_id=run_id,
+            review_ids_this_run=review_ids_this_run,
+        )
         promoted_this_run: int = self._publish_unverified_quota(
             quota_due=quota_due,
             run_id=run_id,
             review_ids_this_run=review_ids_this_run,
         )
-        published += promoted_this_run
-        needs_review -= promoted_this_run
+        published += incident_promoted + promoted_this_run
+        needs_review -= incident_promoted + promoted_this_run
 
         out: PipelineRunResponse = PipelineRunResponse(
             fetched=ingestion_stats.fetched,

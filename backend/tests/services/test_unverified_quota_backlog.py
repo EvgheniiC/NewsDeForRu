@@ -10,7 +10,10 @@ from app.models.news import ImpactPresentation, NewsTopic, PipelineStatus, Proce
 from app.repositories.news_repository import NewsRepository
 from app.services.pipeline_service import PipelineService
 from app.services.relevance_filter_service import RelevanceResult
-from app.services.unverified_publish_quota import UNVERIFIED_QUOTA_PUBLISHED_LOOKBACK
+from app.services.unverified_publish_quota import (
+    UNVERIFIED_INCIDENT_LOOKBACK,
+    UNVERIFIED_QUOTA_PUBLISHED_LOOKBACK,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -213,3 +216,99 @@ def test_quota_run_that_is_not_due_leaves_the_queue(monkeypatch: pytest.MonkeyPa
 
         assert promoted_this_run == 0
         assert _status(repo, waiting.id) == PipelineStatus.NEEDS_REVIEW
+
+
+def test_attack_stories_publish_as_urgent_without_waiting_for_the_fifth_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "unverified_auto_publish_per_topic", 3)
+    monkeypatch.setattr(settings, "auto_publish_review_on_duplicate_cluster", True)
+    monkeypatch.setattr(settings, "telegram_notifications_enabled", False)
+    monkeypatch.setattr(settings, "push_notifications_enabled", False)
+    now: datetime = datetime.utcnow()
+    with SessionLocal() as db:
+        repo: NewsRepository = NewsRepository(db)
+        first: ProcessedNews = _add_review(
+            repo,
+            guid="attack-1",
+            title="Messerangriff in Berlin",
+            summary="Die Polizei sucht den Täter.",
+            cluster_key="attack-1",
+            importance=9,
+            published_at=now,
+            primary_source_url=None,
+        )
+        second: ProcessedNews = _add_review(
+            repo,
+            guid="attack-2",
+            title="Schießerei in Hamburg",
+            summary="Mehrere Menschen wurden verletzt.",
+            cluster_key="attack-2",
+            importance=8,
+            published_at=now,
+            primary_source_url=None,
+        )
+        third: ProcessedNews = _add_review(
+            repo,
+            guid="attack-3",
+            title="Explosion in einem Wohnhaus",
+            summary="Die Straße ist gesperrt.",
+            cluster_key="attack-3",
+            importance=7,
+            published_at=now,
+            primary_source_url=None,
+        )
+        dropped: ProcessedNews = _add_review(
+            repo,
+            guid="attack-4",
+            title="Mord in München",
+            summary="Die Ermittlungen laufen.",
+            cluster_key="attack-4",
+            importance=1,
+            published_at=now,
+            primary_source_url=None,
+        )
+        follow_up: ProcessedNews = _add_review(
+            repo,
+            guid="attack-1-follow",
+            title="Messerangriff, neue Details",
+            summary="Die Polizei sucht weiter.",
+            cluster_key="attack-1",
+            importance=10,
+            published_at=now,
+            primary_source_url=None,
+        )
+        ordinary: ProcessedNews = _add_review(
+            repo,
+            guid="rent",
+            title="Miete steigt",
+            cluster_key="rent",
+            importance=10,
+            published_at=now,
+        )
+        stale: ProcessedNews = _add_review(
+            repo,
+            guid="attack-old",
+            title="Anschlag in Köln",
+            summary="Die Lage ist unklar.",
+            cluster_key="attack-old",
+            importance=10,
+            published_at=now - UNVERIFIED_INCIDENT_LOOKBACK - timedelta(days=1),
+            primary_source_url=None,
+        )
+        service: PipelineService = PipelineService(repo)
+        promoted_this_run: int = service._publish_sensitive_incidents(
+            run_id="incidents",
+            review_ids_this_run=set(),
+        )
+
+        assert promoted_this_run == 0
+        for news_id in (first.id, second.id, third.id):
+            row: ProcessedNews | None = repo.get_processed_by_id(news_id)
+            assert row is not None
+            assert row.publication_status == PipelineStatus.PUBLISHED
+            assert row.is_urgent is True
+        assert _status(repo, dropped.id) == PipelineStatus.NEEDS_REVIEW
+        assert _status(repo, follow_up.id) == PipelineStatus.NEEDS_REVIEW
+        assert _status(repo, ordinary.id) == PipelineStatus.NEEDS_REVIEW
+        assert _status(repo, stale.id) == PipelineStatus.NEEDS_REVIEW

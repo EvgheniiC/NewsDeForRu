@@ -7,6 +7,9 @@ UNVERIFIED_QUOTA_COUNTER_KEY: str = "unverified_publish_quota"
 # Topic tabs hide a card once its RSS time is older than this. Publishing
 # anything older would leave it in the database and still off the feed.
 UNVERIFIED_QUOTA_PUBLISHED_LOOKBACK: timedelta = timedelta(days=3)
+# The urgent tab hides a card after two days. Incident cards published later
+# than that would miss the tab they are meant for.
+UNVERIFIED_INCIDENT_LOOKBACK: timedelta = timedelta(days=2)
 
 
 @dataclass(frozen=True)
@@ -74,3 +77,19 @@ def select_unverified_auto_publish_ids(
         )
         selected.extend(item.processed_id for item in urgent_ranked[:per_urgent])
     return selected
+
+
+def select_incident_publish_ids(
+    candidates: list[UnverifiedQuotaCandidate],
+    *,
+    limit: int,
+) -> list[int]:
+    """Return the highest-ranked violence or attack cards, up to ``limit``.
+
+    These cards do not compete for a topic slot. One story still yields one card
+    because follow-ups are removed before this ranking.
+    """
+    if limit <= 0 or not candidates:
+        return []
+    ranked: list[UnverifiedQuotaCandidate] = _rank_quota_candidates(candidates)
+    return [item.processed_id for item in ranked[:limit]]

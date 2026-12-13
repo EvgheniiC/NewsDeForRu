@@ -868,7 +868,7 @@ class NewsRepository:
         self.db_session.refresh(processed)
         return processed
 
-    def publish_without_moderation(self, news_ids: list[int]) -> int:
+    def publish_without_moderation(self, news_ids: list[int], *, mark_urgent: bool = False) -> int:
         """Publish quota-selected cards. No moderator audit row is written."""
         if not news_ids:
             return 0
@@ -879,6 +879,8 @@ class NewsRepository:
         rows: list[ProcessedNews] = list(self.db_session.execute(query).scalars().all())
         for row in rows:
             row.publication_status = PipelineStatus.PUBLISHED
+            if mark_urgent:
+                row.is_urgent = True
             self.db_session.add(row)
         if rows:
             self.db_session.commit()

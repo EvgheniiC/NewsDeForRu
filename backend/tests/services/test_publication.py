@@ -366,3 +366,56 @@ def test_unverified_quota_keeps_sensitive_followups_and_weak_items() -> None:
     assert followup is True
     assert weak is True
     assert keyword is True
+
+
+def test_sensitive_incident_publish_allows_a_new_attack() -> None:
+    service: PublicationService = PublicationService(
+        app_settings=Settings(
+            auto_publish_min_relevance=0.5,
+            auto_publish_review_on_duplicate_cluster=True,
+            moderation_extra_review_keywords="achtung",
+        )
+    )
+    fresh: bool = service.blocks_sensitive_incident_publish(
+        PublicationDecisionInput(
+            confidence_score=0.4,
+            relevance_score=0.1,
+            is_new_cluster=True,
+            title="Messerangriff in Berlin",
+            summary="Die Polizei sucht den Täter.",
+            licence=None,
+            licence_url=None,
+            rights_verified=False,
+            source_key="welt",
+            has_primary_source=False,
+        )
+    )
+    followup: bool = service.blocks_sensitive_incident_publish(
+        PublicationDecisionInput(
+            confidence_score=0.99,
+            relevance_score=0.9,
+            is_new_cluster=False,
+            title="Messerangriff in Berlin",
+            summary="Neue Details.",
+            licence=None,
+            licence_url=None,
+            rights_verified=False,
+            source_key="welt",
+        )
+    )
+    keyword: bool = service.blocks_sensitive_incident_publish(
+        PublicationDecisionInput(
+            confidence_score=0.99,
+            relevance_score=0.9,
+            is_new_cluster=True,
+            title="ACHTUNG Messerangriff",
+            summary="Die Polizei sucht den Täter.",
+            licence=None,
+            licence_url=None,
+            rights_verified=False,
+            source_key="welt",
+        )
+    )
+    assert fresh is False
+    assert followup is True
+    assert keyword is True

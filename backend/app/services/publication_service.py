@@ -84,8 +84,9 @@ class PublicationService:
     def blocks_unverified_quota(self, inp: PublicationDecisionInput) -> bool:
         """Quality gates for the unlicensed per-topic quota. A missing licence is not a block.
 
-        Sensitive incidents, review keywords, weak life-impact, and follow-ups of
-        an existing story stay in moderation and do not take a quota slot.
+        Violence and attack stories, review keywords, weak life-impact, and
+        follow-ups of an existing story stay out of the per-topic slots.
+        Attack stories are published on their own urgent path.
         """
         text_lower: str = f"{inp.title}\n{inp.summary}".lower()
         for keyword in _parse_review_keywords(self._s.moderation_extra_review_keywords):
@@ -96,5 +97,19 @@ class PublicationService:
         if self._s.auto_publish_review_on_duplicate_cluster and not inp.is_new_cluster:
             return True
         if is_sensitive_incident(inp.title, inp.summary):
+            return True
+        return False
+
+    def blocks_sensitive_incident_publish(self, inp: PublicationDecisionInput) -> bool:
+        """Gates for putting one violence or attack card on the urgent feed.
+
+        The life-impact score does not apply: an attack is not a rent or tax story.
+        A follow-up of a story already chosen stays in moderation.
+        """
+        text_lower: str = f"{inp.title}\n{inp.summary}".lower()
+        for keyword in _parse_review_keywords(self._s.moderation_extra_review_keywords):
+            if keyword.lower() in text_lower:
+                return True
+        if self._s.auto_publish_review_on_duplicate_cluster and not inp.is_new_cluster:
             return True
         return False

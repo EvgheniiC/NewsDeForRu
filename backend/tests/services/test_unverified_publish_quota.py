@@ -1,5 +1,6 @@
 from app.services.unverified_publish_quota import (
     UnverifiedQuotaCandidate,
+    select_incident_publish_ids,
     select_unverified_auto_publish_ids,
     unverified_quota_is_due,
 )
@@ -83,6 +84,20 @@ def test_quota_is_due_only_on_every_fifth_run() -> None:
     ]
 
     assert due == [5, 10, 15]
+
+
+def test_incident_selection_keeps_the_highest_only() -> None:
+    selected: list[int] = select_incident_publish_ids(
+        [
+            _candidate(1, "life", 4),
+            _candidate(2, "politics", 9),
+            _candidate(3, "economy", 7),
+            _candidate(4, "life", 8),
+        ],
+        limit=3,
+    )
+
+    assert selected == [2, 4, 3]
 
 
 def test_quota_zero_publishes_nothing() -> None:
