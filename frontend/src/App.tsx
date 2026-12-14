@@ -21,6 +21,7 @@ import { VisitRecorder } from "./components/VisitRecorder";
 import { NewsDetailsPage } from "./pages/NewsDetailsPage";
 import { AnalyticsConsentBanner } from "./components/AnalyticsConsentBanner";
 import { AppHeader } from "./components/AppHeader";
+import { IosHomeScreenHint } from "./components/IosHomeScreenHint";
 import { ImpressumPage } from "./pages/ImpressumPage";
 import { ContactPage } from "./pages/ContactPage";
 import { MaintenancePage } from "./pages/MaintenancePage";
@@ -76,6 +77,7 @@ function App(): JSX.Element {
       <AndroidBackButtonListener />
       <PushNotificationListener />
       <AppHeader />
+      <IosHomeScreenHint />
       <AnalyticsConsentBanner />
       <VisitRecorder />
       <InstallRecorder />
