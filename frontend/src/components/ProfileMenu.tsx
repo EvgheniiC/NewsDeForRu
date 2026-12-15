@@ -1,6 +1,8 @@
+import { Capacitor } from "@capacitor/core";
 import { useEffect, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { GOOGLE_PLAY_APP_URL } from "../content/about/projectAbout";
 import { useAppVersion } from "../hooks/useAppVersion";
 import { registerAndroidBackPressHandler } from "../mobile/androidBackPress";
 import { UrgentPushToggle } from "./UrgentPushToggle";
@@ -135,6 +137,18 @@ export function ProfileMenu(): JSX.Element {
             <Link className="profile-menu-link" onClick={closeMenu} role="menuitem" to="/about">
               О проекте
             </Link>
+            {Capacitor.isNativePlatform() ? null : (
+              <a
+                className="profile-menu-link"
+                href={GOOGLE_PLAY_APP_URL}
+                onClick={closeMenu}
+                rel="noopener noreferrer"
+                role="menuitem"
+                target="_blank"
+              >
+                Приложение для Android
+              </a>
+            )}
             <Link className="profile-menu-link" onClick={closeMenu} role="menuitem" to="/contact">
               Контакты
             </Link>

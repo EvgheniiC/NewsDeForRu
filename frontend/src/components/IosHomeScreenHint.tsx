@@ -8,9 +8,9 @@ import {
 } from "../lib/iosHomeScreenHint";
 
 const SAFARI_HINT: string =
-  "Ярлык на экран: в Safari нажмите «Поделиться», затем «На экран Домой».";
+  "Приложения в App Store нет. В Safari нажмите «Поделиться», затем «На экран Домой». Пушей срочных новостей здесь нет, лента та же, что на сайте.";
 const OTHER_BROWSER_HINT: string =
-  "Откройте сайт в Safari: «Поделиться» → «На экран Домой».";
+  "Приложения в App Store нет. Откройте сайт в Safari: «Поделиться» → «На экран Домой». Пушей срочных новостей здесь нет, лента та же, что на сайте.";
 
 function detectIosHomeScreenHint(): IosHomeScreenHintKind | null {
   if (typeof window === "undefined") {
