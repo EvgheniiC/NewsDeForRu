@@ -1,8 +1,13 @@
 import { useLegalLocale } from "../hooks/useLegalLocale";
-import type { LegalLocale } from "../lib/legalLocale";
 
-export function LegalLanguageSwitch(): JSX.Element {
+interface LegalLanguageSwitchProps {
+  readonly compact?: boolean;
+}
+
+export function LegalLanguageSwitch({ compact = false }: LegalLanguageSwitchProps): JSX.Element {
   const [locale, setLocale] = useLegalLocale();
+  const deLabel: string = compact ? "DE" : "Deutsch";
+  const ruLabel: string = compact ? "RU" : "Русский";
 
   return (
     <div aria-label="Sprache / язык" className="legal-lang-switch" role="group">
@@ -12,7 +17,7 @@ export function LegalLanguageSwitch(): JSX.Element {
         onClick={() => setLocale("de")}
         type="button"
       >
-        Deutsch
+        {deLabel}
       </button>
       <button
         aria-pressed={locale === "ru"}
@@ -20,7 +25,7 @@ export function LegalLanguageSwitch(): JSX.Element {
         onClick={() => setLocale("ru")}
         type="button"
       >
-        Русский
+        {ruLabel}
       </button>
     </div>
   );
