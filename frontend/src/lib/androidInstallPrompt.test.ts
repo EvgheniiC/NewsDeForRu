@@ -18,19 +18,29 @@ const DESKTOP_CHROME: string =
 function client(overrides: Partial<AndroidInstallPromptClient>): AndroidInstallPromptClient {
   return {
     userAgent: ANDROID_CHROME,
+    platform: "Linux armv8l",
+    maxTouchPoints: 5,
     isNativeApp: false,
     dismissed: false,
     ...overrides,
   };
 }
 
-test("shouldShowAndroidInstallPrompt offers Play only in an Android browser", (): void => {
+test("shouldShowAndroidInstallPrompt offers Play on desktop and Android", (): void => {
   expect(shouldShowAndroidInstallPrompt(client({}))).toBe(true);
+  expect(
+    shouldShowAndroidInstallPrompt(
+      client({ userAgent: DESKTOP_CHROME, platform: "Win32", maxTouchPoints: 0 }),
+    ),
+  ).toBe(true);
 });
 
-test("shouldShowAndroidInstallPrompt stays hidden on iPhone, desktop, the installed app, and after dismiss", (): void => {
-  expect(shouldShowAndroidInstallPrompt(client({ userAgent: IPHONE_SAFARI }))).toBe(false);
-  expect(shouldShowAndroidInstallPrompt(client({ userAgent: DESKTOP_CHROME }))).toBe(false);
+test("shouldShowAndroidInstallPrompt stays hidden on iPhone, the installed app, and after dismiss", (): void => {
+  expect(
+    shouldShowAndroidInstallPrompt(
+      client({ userAgent: IPHONE_SAFARI, platform: "iPhone", maxTouchPoints: 5 }),
+    ),
+  ).toBe(false);
   expect(shouldShowAndroidInstallPrompt(client({ isNativeApp: true }))).toBe(false);
   expect(shouldShowAndroidInstallPrompt(client({ dismissed: true }))).toBe(false);
 });

@@ -7,7 +7,8 @@ import {
   shouldShowAndroidInstallPrompt,
 } from "../lib/androidInstallPrompt";
 
-const PROMPT_TEXT: string = "Срочные новости приходят пушем в приложении для Android.";
+const PROMPT_TEXT: string =
+  "Скачайте приложение для Android. Срочные новости приходят туда пушем.";
 
 function detectAndroidInstallPrompt(): boolean {
   if (typeof window === "undefined") {
@@ -41,12 +42,17 @@ export function AndroidInstallPrompt(): JSX.Element | null {
 
   return (
     <aside aria-label="Приложение для Android" className="android-install-prompt">
-      <p>
-        {PROMPT_TEXT}{" "}
-        <a href={GOOGLE_PLAY_APP_URL} rel="noopener noreferrer" target="_blank">
+      <div className="android-install-prompt-body">
+        <p>{PROMPT_TEXT}</p>
+        <a
+          className="android-install-prompt-link"
+          href={GOOGLE_PLAY_APP_URL}
+          rel="noopener noreferrer"
+          target="_blank"
+        >
           Скачать в Google Play
         </a>
-      </p>
+      </div>
       <button className="android-install-prompt-dismiss" onClick={hide} type="button">
         Скрыть
       </button>
