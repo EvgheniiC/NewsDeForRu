@@ -571,6 +571,24 @@ class NewsRepository:
         )
         return list(self.db_session.execute(query).scalars().all())
 
+    def list_published_sitemap_rows(self, limit: int) -> list[tuple[int, datetime]]:
+        """Newest published ids and RSS times, using the same source gate as the public feed."""
+        query: Select[tuple[int, datetime]] = (
+            select(ProcessedNews.id, RawNewsItem.published_at)
+            .join(RawNewsItem, ProcessedNews.raw_item_id == RawNewsItem.id)
+            .join(Source, Source.id == RawNewsItem.source_id)
+            .where(
+                ProcessedNews.publication_status == PipelineStatus.PUBLISHED,
+                self._publication_source_filter(),
+            )
+            .order_by(RawNewsItem.published_at.desc(), ProcessedNews.id.desc())
+            .limit(limit)
+        )
+        rows: list[tuple[int, datetime]] = [
+            (int(news_id), published_at) for news_id, published_at in self.db_session.execute(query).all()
+        ]
+        return rows
+
     def is_processed_visible_in_feed(self, item: ProcessedNews) -> bool:
         """Return True when a processed row may be shown on the public feed / detail API."""
         if item.publication_status != PipelineStatus.PUBLISHED:
