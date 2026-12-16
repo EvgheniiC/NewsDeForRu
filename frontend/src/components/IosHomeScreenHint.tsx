@@ -8,9 +8,9 @@ import {
 } from "../lib/iosHomeScreenHint";
 
 const SAFARI_HINT: string =
-  "Приложения в App Store нет. В Safari нажмите «Поделиться», затем «На экран Домой». Пушей срочных новостей здесь нет, лента та же, что на сайте.";
+  "Приложения в App Store нет. В Safari сначала нажмите три полоски, потом «Поделиться» (Teilen), потом «На экран Домой» (Zum Home-Bildschirm). Пушей срочных новостей здесь нет, лента та же, что на сайте.";
 const OTHER_BROWSER_HINT: string =
-  "Приложения в App Store нет. Откройте сайт в Safari: «Поделиться» → «На экран Домой». Пушей срочных новостей здесь нет, лента та же, что на сайте.";
+  "Приложения в App Store нет. Откройте сайт в Safari и сначала нажмите три полоски, потом «Поделиться» (Teilen), потом «На экран Домой» (Zum Home-Bildschirm). Пушей срочных новостей здесь нет, лента та же, что на сайте.";
 
 function detectIosHomeScreenHint(): IosHomeScreenHintKind | null {
   if (typeof window === "undefined") {

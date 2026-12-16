@@ -35,7 +35,9 @@ test("IosHomeScreenHint explains the home-screen shortcut and that there is no A
   render(<IosHomeScreenHint />);
 
   expect(screen.getByText(/Приложения в App Store нет/)).toBeTruthy();
-  expect(screen.getByText(/На экран Домой/)).toBeTruthy();
+  expect(screen.getByText(/три полоски/)).toBeTruthy();
+  expect(screen.getByText(/«Поделиться» \(Teilen\)/)).toBeTruthy();
+  expect(screen.getByText(/«На экран Домой» \(Zum Home-Bildschirm\)/)).toBeTruthy();
   expect(screen.getByText(/Пушей срочных новостей здесь нет/)).toBeTruthy();
   expect(screen.queryByRole("link", { name: /App Store|Google Play|Скачать/ })).toBeNull();
 });
