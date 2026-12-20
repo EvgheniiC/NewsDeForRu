@@ -526,6 +526,9 @@ a:visited {
     min-height: 0;
     height: 0;
     max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
     touch-action: pan-y;
   }
 
@@ -1840,19 +1843,33 @@ a:visited {
   margin: 0 -16px;
 }
 
-/* Wide screens (browser on desktop/tablet): normal stacked cards, no snap gaps. */
 .tiktok-feed-scroll {
-  overflow-y: auto;
-  overflow-x: hidden;
-  scroll-snap-type: none;
-  overscroll-behavior-y: contain;
-  -webkit-overflow-scrolling: touch;
   padding: 0 16px;
+  -webkit-overflow-scrolling: touch;
 }
 
-.tiktok-feed--stacked .tiktok-feed-scroll {
-  scroll-snap-type: none;
-  max-height: min(920px, calc(100dvh - 175px));
+/*
+ * Wide screens (browser on desktop/tablet): normal stacked cards, no snap gaps.
+ * Keep this above 640px so it does not override the phone snap scroller.
+ * The feed box has no height limit, so overflow:auto never becomes a scroller.
+ * On a touch tablet that empty overflow box still swallows the drag
+ * (overscroll-behavior: contain), and the page cannot move. Let the document
+ * scroll instead. Archive tabs keep a real inner viewport.
+ */
+@media (min-width: 641px) {
+  .tiktok-feed-scroll {
+    overflow: visible;
+    scroll-snap-type: none;
+    overscroll-behavior: auto;
+  }
+
+  .tiktok-feed--stacked .tiktok-feed-scroll {
+    scroll-snap-type: none;
+    max-height: min(920px, calc(100dvh - 175px));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
 }
 
 .tiktok-feed-snap {
@@ -1869,9 +1886,8 @@ a:visited {
  * Short landscape (phone on its side, tablet held horizontally):
  * a full-width cover is taller than the screen. On the phone snap layout,
  * mandatory snap only rests at the start of a card, so the text and actions
- * under the photo cannot be reached. On a wider tablet the feed is an
- * overflow:auto box with overscroll contained, so a touch drag never reaches
- * the page. Let the document scroll and keep the cover short enough that the
+ * under the photo cannot be reached. Phone snap also locks the page, so
+ * landscape must unlock document scroll. Keep the cover short enough that the
  * article starts on screen.
  */
 @media (orientation: landscape) and (max-height: 1024px) and (pointer: coarse),

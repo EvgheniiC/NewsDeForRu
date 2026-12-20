@@ -13,6 +13,7 @@ from sqlalchemy import ColumnElement, and_, func
 from app.models.news import ProcessedNews, RawNewsItem, Source
 from app.schemas.news import normalize_action_items_for_api
 from app.services.open_source_card import is_open_paraphrase_source, open_paraphrase_source_keys
+from app.services.urgent_news import cover_allows_urgent
 
 OFFICIAL_ACTION_MAX_AGE: timedelta = timedelta(hours=48)
 
@@ -105,6 +106,8 @@ def is_fresh_official_action(item: ProcessedNews, *, now: datetime | None = None
 
 def qualifies_for_urgent_feed(item: ProcessedNews, *, now: datetime | None = None) -> bool:
     """Urgent tab: breaking flag, or a fresh official release with a concrete step."""
+    if not cover_allows_urgent(item.cover_tag):
+        return False
     if item.is_urgent:
         return True
     return is_fresh_official_action(item, now=now)

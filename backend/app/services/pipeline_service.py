@@ -44,7 +44,7 @@ from app.services.push_notifier import send_urgent_push_notice
 from app.services.relevance_filter_service import RelevanceFilterService, RelevanceResult
 from app.services.rss_ingestion_service import IngestionStats, RSSIngestionService
 from app.services.rss_sources import is_source_eligible_for_processing
-from app.services.urgent_news import ev_is_urgent_news
+from app.services.urgent_news import cover_allows_urgent, ev_is_urgent_news
 from app.utils.url_fingerprint import url_fingerprint
 
 logger: logging.Logger = logging.getLogger(__name__)
@@ -329,7 +329,7 @@ class PipelineService:
             topic=row.topic.value,
             importance_score=float(row.importance_ai_score),
             confidence_score=row.confidence_score,
-            is_urgent=row.is_urgent,
+            is_urgent=row.is_urgent and cover_allows_urgent(row.cover_tag),
             title=row.title,
             cover_tag=row.cover_tag,
             summary=row.one_sentence_summary,
@@ -426,6 +426,8 @@ class PipelineService:
         if not is_publisher_editorial_source(source_key):
             return None
         if not is_sensitive_incident(raw.title, raw.summary):
+            return None
+        if not cover_allows_urgent(row.cover_tag):
             return None
         if has_verified_licence(
             rights_verified=row.rights_verified,
@@ -812,6 +814,8 @@ class PipelineService:
                 llm_output,
                 published_at=raw_item.published_at,
             )
+            if not cover_allows_urgent(cover_tag):
+                is_urgent = False
             # Do not store publisher preview URLs (Urheberrecht); app uses topic stock covers.
             processed_item = ProcessedNews(
                 raw_item_id=raw_item.id,

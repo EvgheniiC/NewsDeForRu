@@ -1,6 +1,14 @@
 from datetime import datetime, timedelta
 
-from app.models.news import ImpactPresentation, NewsTopic, PipelineStatus, ProcessedNews, RawNewsItem, Source
+from app.models.news import (
+    CoverTag,
+    ImpactPresentation,
+    NewsTopic,
+    PipelineStatus,
+    ProcessedNews,
+    RawNewsItem,
+    Source,
+)
 from app.services.urgent_brief import (
     action_today_text,
     affects_text,
@@ -17,6 +25,7 @@ def _item(
     published_at: datetime,
     is_urgent: bool = False,
     presentation: ImpactPresentation = ImpactPresentation.SINGLE,
+    cover_tag: CoverTag | None = None,
 ) -> ProcessedNews:
     source: Source = Source(source_key=source_key, name=source_key, rss_url="https://example.test/feed")
     raw: RawNewsItem = RawNewsItem(
@@ -42,6 +51,7 @@ def _item(
         source_url="https://example.test/item",
         publication_status=PipelineStatus.PUBLISHED,
         topic=NewsTopic.LIFE,
+        cover_tag=cover_tag,
         is_urgent=is_urgent,
         raw_item=raw,
     )
@@ -111,3 +121,15 @@ def test_urgent_feed_keeps_breaking_items_without_a_step() -> None:
         is_urgent=True,
     )
     assert qualifies_for_urgent_feed(incident, now=now) is True
+
+
+def test_urgent_feed_rejects_sport_even_when_flagged() -> None:
+    now: datetime = datetime(2026, 12, 20, 12, 0, 0)
+    sport: ProcessedNews = _item(
+        source_key="bild",
+        action_items="",
+        published_at=now,
+        is_urgent=True,
+        cover_tag=CoverTag.SPORT,
+    )
+    assert qualifies_for_urgent_feed(sport, now=now) is False

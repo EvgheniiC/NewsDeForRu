@@ -6,7 +6,7 @@ import pytest
 
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine, init_database
-from app.models.news import ImpactPresentation, NewsTopic, PipelineStatus, ProcessedNews
+from app.models.news import CoverTag, ImpactPresentation, NewsTopic, PipelineStatus, ProcessedNews
 from app.repositories.news_repository import NewsRepository
 from app.services.pipeline_service import PipelineService
 from app.services.relevance_filter_service import RelevanceResult
@@ -34,6 +34,7 @@ def _add_review(
     topic: NewsTopic = NewsTopic.POLITICS,
     primary_source_url: str | None = "https://www.bundesregierung.de/example",
     source_key: str = "welt",
+    cover_tag: CoverTag | None = None,
 ) -> ProcessedNews:
     source = repo.upsert_source(source_key, source_key, f"http://example.com/{source_key}/rss")
     raw = repo.create_raw_item(
@@ -62,6 +63,7 @@ def _add_review(
         source_url="",
         publication_status=PipelineStatus.NEEDS_REVIEW,
         topic=topic,
+        cover_tag=cover_tag,
         importance_ai_score=importance,
         confidence_score=0.5,
         is_urgent=False,
@@ -312,3 +314,41 @@ def test_attack_stories_publish_as_urgent_without_waiting_for_the_fifth_run(
         assert _status(repo, follow_up.id) == PipelineStatus.NEEDS_REVIEW
         assert _status(repo, ordinary.id) == PipelineStatus.NEEDS_REVIEW
         assert _status(repo, stale.id) == PipelineStatus.NEEDS_REVIEW
+
+
+def test_incident_publish_skips_meisterkampf_and_sport(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "unverified_auto_publish_per_topic", 3)
+    now: datetime = datetime.utcnow()
+    with SessionLocal() as db:
+        repo: NewsRepository = NewsRepository(db)
+        title_race: ProcessedNews = _add_review(
+            repo,
+            guid="bvb-title",
+            title="BVB: Schwankende Stars werden zum Problem im Meisterkampf",
+            summary="Dortmund braucht konstantere Stars.",
+            cluster_key="bvb-title",
+            importance=8,
+            published_at=now,
+            topic=NewsTopic.LIFE,
+            primary_source_url=None,
+            cover_tag=CoverTag.SPORT,
+        )
+        sport_attack_word: ProcessedNews = _add_review(
+            repo,
+            guid="sport-attacke",
+            title="Klopp erinnert an legendäre Attacken",
+            summary="Der Trainer spricht über frühere Spiele.",
+            cluster_key="sport-attacke",
+            importance=8,
+            published_at=now,
+            topic=NewsTopic.LIFE,
+            primary_source_url=None,
+            cover_tag=CoverTag.SPORT,
+        )
+        service: PipelineService = PipelineService(repo)
+        service._publish_sensitive_incidents(run_id="incidents-sport", review_ids_this_run=set())
+        assert _status(repo, title_race.id) == PipelineStatus.NEEDS_REVIEW
+        sport_row: ProcessedNews | None = repo.get_processed_by_id(sport_attack_word.id)
+        assert sport_row is not None
+        assert sport_row.publication_status == PipelineStatus.NEEDS_REVIEW
+        assert sport_row.is_urgent is False

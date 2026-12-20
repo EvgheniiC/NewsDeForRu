@@ -6,7 +6,7 @@ import pytest
 
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine, init_database
-from app.models.news import ImpactPresentation, NewsTopic, PipelineStatus, ProcessedNews
+from app.models.news import CoverTag, ImpactPresentation, NewsTopic, PipelineStatus, ProcessedNews
 from app.repositories.news_repository import NewsRepository
 
 
@@ -25,6 +25,7 @@ def _publish(
     action_items: str,
     published_at: datetime,
     is_urgent: bool,
+    cover_tag: CoverTag | None = None,
 ) -> ProcessedNews:
     src = repo.upsert_source(source_key, source_key, f"https://example.test/{source_key}")
     raw = repo.create_raw_item(
@@ -50,6 +51,7 @@ def _publish(
         source_url=f"https://example.test/{guid}",
         publication_status=PipelineStatus.PUBLISHED,
         topic=NewsTopic.LIFE,
+        cover_tag=cover_tag,
         is_urgent=is_urgent,
         rights_verified=True,
     )
@@ -157,3 +159,36 @@ def test_urgent_feed_cursor_accepts_official_anchor(monkeypatch: pytest.MonkeyPa
         nxt, nxt_more = repo.list_published(limit=1, urgent_only=True, cursor_id=newer.id)
         assert [row.id for row in nxt] == [older.id]
         assert nxt_more is False
+
+
+def test_urgent_feed_excludes_sport_even_when_flagged(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "rss_enabled_source_keys", "")
+    monkeypatch.setattr(settings, "rss_allow_unverified_catalog_sources", False)
+    now: datetime = datetime.utcnow()
+    with SessionLocal() as db:
+        repo: NewsRepository = NewsRepository(db)
+        _publish(
+            repo,
+            source_key="custom_desk",
+            guid="sport-urgent",
+            title="БВБ в Meisterkampf",
+            action_items="",
+            published_at=now,
+            is_urgent=True,
+            cover_tag=CoverTag.SPORT,
+        )
+        incident: ProcessedNews = _publish(
+            repo,
+            source_key="custom_desk",
+            guid="security-urgent",
+            title="Инцидент",
+            action_items="",
+            published_at=now,
+            is_urgent=True,
+            cover_tag=CoverTag.SECURITY,
+        )
+        urgent_rows, _has_more = repo.list_published(limit=20, urgent_only=True)
+        assert [row.id for row in urgent_rows] == [incident.id]
+        life_rows, _life_more = repo.list_published(limit=20)
+        life_titles: set[str] = {row.title for row in life_rows}
+        assert "БВБ в Meisterkampf" in life_titles

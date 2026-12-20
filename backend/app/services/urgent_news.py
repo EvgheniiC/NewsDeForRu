@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 
+from app.models.news import CoverTag
 from app.schemas.llm_output import LLMNewsOutput
 
 _STRONG_KEYWORDS: frozenset[str] = frozenset(
@@ -221,4 +222,9 @@ def ev_is_urgent_news(
     return False
 
 
-__all__ = ["ev_is_urgent_news", "is_breaking_news"]
+def cover_allows_urgent(cover_tag: CoverTag | None) -> bool:
+    """Sport stories stay out of the urgent tab and urgent notices."""
+    return cover_tag != CoverTag.SPORT
+
+
+__all__ = ["cover_allows_urgent", "ev_is_urgent_news", "is_breaking_news"]

@@ -53,6 +53,39 @@ test.describe("end-to-end", () => {
     expect(subtitleLayout.notParentClipped).toBe(true);
   });
 
+  test("на планшете в портрете лента прокручивается вниз", async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 1100 });
+    const subtitleText: string =
+      "Длинная вводка для проверки прокрутки на планшете в вертикальной ориентации. ".repeat(24);
+    await installApiMock(page, { subtitle: subtitleText });
+    await page.goto("/");
+
+    await expect(page.getByRole("heading", { name: "Новости простыми словами" })).toBeVisible();
+    await expect(page.getByText("E2E Test News").first()).toBeVisible();
+
+    const feedScroll: { overflowY: string; overscrollBehaviorY: string } = await page
+      .locator(".tiktok-feed-scroll")
+      .evaluate((element: HTMLElement): { overflowY: string; overscrollBehaviorY: string } => {
+        const style: CSSStyleDeclaration = getComputedStyle(element);
+        return { overflowY: style.overflowY, overscrollBehaviorY: style.overscrollBehaviorY };
+      });
+    expect(feedScroll.overflowY).toBe("visible");
+    expect(feedScroll.overscrollBehaviorY).toBe("auto");
+
+    const pageCanScroll: boolean = await page.evaluate((): boolean => {
+      return document.documentElement.scrollHeight > window.innerHeight + 40;
+    });
+    expect(pageCanScroll).toBe(true);
+
+    await page.evaluate((): void => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    });
+    const scrolledY: number = await page.evaluate((): number => window.scrollY);
+    expect(scrolledY).toBeGreaterThan(40);
+
+    await expect(page.getByRole("button", { name: "Раскрыть" }).first()).toBeVisible();
+  });
+
   test("прямая ссылка на новость → назад в ленту", async ({ page }) => {
     await installApiMock(page);
     await page.goto("/news/1");

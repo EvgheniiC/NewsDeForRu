@@ -29,7 +29,7 @@ from app.services.rss_sources import (
     publication_allowed_sql_filter,
 )
 from app.services.urgent_brief import official_action_clause, official_action_published_after, qualifies_for_urgent_feed
-from app.services.urgent_news import is_breaking_news
+from app.services.urgent_news import cover_allows_urgent, is_breaking_news
 
 
 class NewsRepository:
@@ -480,7 +480,11 @@ class NewsRepository:
                 or_(
                     ProcessedNews.is_urgent.is_(True),
                     official_action_clause(official_action_published_after()),
-                )
+                ),
+                or_(
+                    ProcessedNews.cover_tag.is_(None),
+                    ProcessedNews.cover_tag != CoverTag.SPORT,
+                ),
             )
         elif positive_only:
             base = base.where(ProcessedNews.is_positive.is_(True))
@@ -846,6 +850,9 @@ class NewsRepository:
         if one_sentence_summary is not None and processed.one_sentence_summary != one_sentence_summary:
             processed.one_sentence_summary = one_sentence_summary
             changed = True
+        if not cover_allows_urgent(processed.cover_tag) and processed.is_urgent:
+            processed.is_urgent = False
+            changed = True
 
         if not changed:
             return processed
@@ -897,7 +904,7 @@ class NewsRepository:
         rows: list[ProcessedNews] = list(self.db_session.execute(query).scalars().all())
         for row in rows:
             row.publication_status = PipelineStatus.PUBLISHED
-            if mark_urgent:
+            if mark_urgent and cover_allows_urgent(row.cover_tag):
                 row.is_urgent = True
             self.db_session.add(row)
         if rows:

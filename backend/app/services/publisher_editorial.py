@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 PUBLISHER_EDITORIAL_SOURCE_NAMES: dict[str, str] = {
     "bild": "BILD",
     "die_zeit": "ZEIT",
@@ -18,17 +20,79 @@ _SENSITIVE_INCIDENT_TERMS: tuple[str, ...] = (
     "anschlag",
     "attacke",
     "explosion",
-    "kampf",
     "messer",
     "mord",
     "schlägerei",
     "schiesserei",
     "schießerei",
     "spreng",
-    "stich",
     "töt",
     "überfahr",
 )
+
+# Bare "kampf" matches Meisterkampf, Titelkampf and Wahlkampf. Those are not attacks.
+_NON_VIOLENT_KAMPF_TOKENS: frozenset[str] = frozenset(
+    {
+        "meisterkampf",
+        "meisterkampfes",
+        "meisterkampfs",
+        "titelkampf",
+        "titelkampfes",
+        "titelkampfs",
+        "wahlkampf",
+        "wahlkampfes",
+        "wahlkampfs",
+        "wahlkämpfen",
+        "abstiegskampf",
+        "aufstiegskampf",
+        "pokalkampf",
+        "endkampf",
+        "zweikampf",
+        "zweikämpfe",
+        "machtkampf",
+        "konkurrenzkampf",
+        "preiskampf",
+        "existenzkampf",
+        "überlebenskampf",
+        "ueberlebenskampf",
+    }
+)
+_STANDALONE_KAMPF_TOKENS: frozenset[str] = frozenset(
+    {
+        "kampf",
+        "kämpfe",
+        "kämpfen",
+        "kampfes",
+        "kampfs",
+    }
+)
+_KAMPF_VIOLENCE_NEIGHBORS: frozenset[str] = frozenset(
+    {
+        "polizei",
+        "messer",
+        "schuss",
+        "schüsse",
+        "verletzt",
+        "verletzte",
+        "angriff",
+        "schlägerei",
+        "festgenommen",
+    }
+)
+_NON_INCIDENT_STICH_TOKENS: frozenset[str] = frozenset(
+    {
+        "stichwahl",
+        "stichwahlen",
+        "stichprobe",
+        "stichproben",
+        "stichwort",
+        "stichworte",
+        "stichworten",
+        "stichwörter",
+        "stichwoerter",
+    }
+)
+_WORD_RE: re.Pattern[str] = re.compile(r"[0-9a-zäöüß]+")
 
 
 def normalize_source_key(source_key: str | None) -> str:
@@ -47,10 +111,51 @@ def publisher_source_name(source_key: str | None) -> str:
     return PUBLISHER_EDITORIAL_SOURCE_NAMES.get(normalized, normalized or "источник")
 
 
+def _incident_tokens(text: str) -> tuple[str, ...]:
+    return tuple(_WORD_RE.findall(text))
+
+
+def _token_has_kampf(token: str) -> bool:
+    return "kampf" in token or "kämpf" in token
+
+
+def _kampf_indicates_violence(tokens: tuple[str, ...]) -> bool:
+    """True for a fight or street battle, not for a title race or election campaign."""
+    kampf_tokens: tuple[str, ...] = tuple(token for token in tokens if _token_has_kampf(token))
+    if not kampf_tokens:
+        return False
+    violent_compound: bool = any(
+        token not in _NON_VIOLENT_KAMPF_TOKENS and token not in _STANDALONE_KAMPF_TOKENS
+        for token in kampf_tokens
+    )
+    if violent_compound:
+        return True
+    standalone: bool = any(token in _STANDALONE_KAMPF_TOKENS for token in kampf_tokens)
+    if not standalone:
+        return False
+    return any(token in _KAMPF_VIOLENCE_NEIGHBORS for token in tokens)
+
+
+def _stich_indicates_violence(tokens: tuple[str, ...]) -> bool:
+    """True for a stabbing. Stichwahl and Stichprobe stay ordinary news."""
+    for token in tokens:
+        if "stich" not in token:
+            continue
+        if token in _NON_INCIDENT_STICH_TOKENS:
+            continue
+        return True
+    return False
+
+
 def is_sensitive_incident(title: str, summary: str) -> bool:
     """Detect violence and major public-safety incidents in German RSS text."""
     text: str = f"{title}\n{summary}".casefold()
-    return any(term in text for term in _SENSITIVE_INCIDENT_TERMS)
+    if any(term in text for term in _SENSITIVE_INCIDENT_TERMS):
+        return True
+    tokens: tuple[str, ...] = _incident_tokens(text)
+    if _kampf_indicates_violence(tokens):
+        return True
+    return _stich_indicates_violence(tokens)
 
 
 def publisher_editorial_instructions(
