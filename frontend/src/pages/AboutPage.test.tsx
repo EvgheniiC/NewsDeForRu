@@ -14,6 +14,14 @@ test("AboutPage shows the project goal and the latest updates", (): void => {
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("О проекте");
   expect(screen.getByRole("heading", { level: 2, name: "Новости проекта" })).toBeTruthy();
   expect(screen.getByText(projectGoalParagraphs[0] ?? "")).toBeTruthy();
+  expect(screen.getByText("16 декабря 2026 г. в 20:07")).toBeTruthy();
+  expect(screen.getByText("iPhone. Подсказка, как поставить сайт на экран \"Домой\".")).toBeTruthy();
+  expect(screen.getByText("20 ноября 2026 г. в 19:00")).toBeTruthy();
+  expect(
+    screen.getByText(
+      "Добавлена \"Моя лента\". После входа можно выбрать темы, и карточки по ним идут первыми.",
+    ),
+  ).toBeTruthy();
   expect(screen.getByText("18 октября 2026 г. в 19:24")).toBeTruthy();
   expect(
     screen.getByText("Добавили аудиопрослушивание новостей. Слушать можно только после регистрации."),

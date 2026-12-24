@@ -27,6 +27,16 @@ export const projectGoalParagraphs: readonly string[] = [
  */
 export const projectNews: readonly ProjectNewsItem[] = [
   {
+    id: "2026-12-16-iphone-home-screen",
+    publishedAt: "2026-12-16T20:07:00+01:00",
+    body: "iPhone. Подсказка, как поставить сайт на экран \"Домой\".",
+  },
+  {
+    id: "2026-11-20-my-feed",
+    publishedAt: "2026-11-20T19:00:00+01:00",
+    body: "Добавлена \"Моя лента\". После входа можно выбрать темы, и карточки по ним идут первыми.",
+  },
+  {
     id: "2026-10-18-audio-listening",
     publishedAt: "2026-10-18T19:24:00+02:00",
     body: "Добавили аудиопрослушивание новостей. Слушать можно только после регистрации.",
